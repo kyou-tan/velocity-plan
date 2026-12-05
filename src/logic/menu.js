@@ -32,5 +32,6 @@ export function formatPrescription(item, targetKg = null) {
   parts.push(vol);
   let s = parts.join('・');
   if (item.perSide) s += ' 左右(左から)';
+  if (item.note) s += ` ${item.note}`;
   return s;
 }
