@@ -34,6 +34,8 @@ const ASSETS = [
   './src/logic/backupFormat.js',
   './src/logic/records.js',
   './src/logic/home.js',
+  './src/logic/graph.js',
+  './src/chart.js',
 ];
 
 self.addEventListener('install', (event) => {
