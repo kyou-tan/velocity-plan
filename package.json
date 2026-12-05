@@ -1,0 +1,13 @@
+{
+  "name": "velocity-plan",
+  "version": "0.1.0",
+  "private": true,
+  "description": "球速アップ管理アプリ(個人用PWA)",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

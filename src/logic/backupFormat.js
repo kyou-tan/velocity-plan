@@ -1,0 +1,56 @@
+// F10: バックアップの形式
+export const SCHEMA_VERSION = 1;
+
+export const STORE_NAMES = [
+  'goals', 'milestones', 'bands', 'speeds', 'bodies', 'medballs',
+  'phases', 'menuItems', 'checks', 'diagnoses', 'meta',
+];
+
+export const REMIND_AFTER_DAYS = 7;
+
+/** 書き出すJSONのオブジェクト */
+export function buildExport(data, now = new Date()) {
+  const out = {};
+  for (const name of STORE_NAMES) out[name] = Array.isArray(data[name]) ? data[name] : [];
+  return { schemaVersion: SCHEMA_VERSION, exportedAt: now.toISOString(), data: out };
+}
+
+/** 例: velocity-plan-20261205-0930.json(端末のローカル時刻) */
+export function exportFileName(now = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}`;
+  return `velocity-plan-${stamp}.json`;
+}
+
+/**
+ * 読み込んだテキストを検証して data を返す。おかしければ日本語のメッセージで Error を投げる。
+ */
+export function parseImport(text) {
+  let obj;
+  try {
+    obj = JSON.parse(text);
+  } catch {
+    throw new Error('JSONとして読めません。書き出したファイルを選んでください。');
+  }
+  if (!obj || typeof obj !== 'object' || !obj.data || typeof obj.data !== 'object') {
+    throw new Error('このアプリのバックアップではありません。');
+  }
+  if (obj.schemaVersion !== SCHEMA_VERSION) {
+    throw new Error(`対応していない形式です(schemaVersion: ${obj.schemaVersion})。`);
+  }
+  const data = {};
+  for (const name of STORE_NAMES) {
+    const v = obj.data[name] ?? [];
+    if (!Array.isArray(v)) throw new Error(`「${name}」の形が正しくありません。`);
+    data[name] = v;
+  }
+  return { exportedAt: obj.exportedAt ?? null, data };
+}
+
+/** 最後の書き出しから7日たったら(一度も書き出していなければ)お知らせする */
+export function needsBackupReminder(lastExportAt, now = new Date()) {
+  if (!lastExportAt) return true;
+  const last = new Date(lastExportAt).getTime();
+  if (Number.isNaN(last)) return true;
+  return now.getTime() - last >= REMIND_AFTER_DAYS * 86400000;
+}
