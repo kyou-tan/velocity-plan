@@ -432,3 +432,7 @@ details.notice summary { min-height: 28px; cursor: pointer; font-weight: 600; }
 .diag-text { flex-basis: 100%; font-weight: 400 !important; }
 .subtabs a { flex: 1 1 auto; white-space: nowrap; padding: 0 8px; }
 .facts { grid-template-columns: 7.5em 1fr; }
+
+/* 設定 */
+label.btn { display: inline-flex; margin: 0; font-weight: 400; }
+.about { margin-top: 16px; }
