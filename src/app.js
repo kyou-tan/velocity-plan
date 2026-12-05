@@ -17,16 +17,17 @@ const ready = ensureSeeded(buildSeed).then(() => {
   navigator.storage?.persist?.().catch(() => {});
 });
 
-function currentTab() {
-  const name = location.hash.slice(1).split('/')[0];
-  return Object.hasOwn(VIEWS, name) ? name : 'home';
+/** '#record/body' → { tab: 'record', sub: 'body' } */
+function currentRoute() {
+  const [name, sub = ''] = location.hash.slice(1).split('/');
+  return { tab: Object.hasOwn(VIEWS, name) ? name : 'home', sub };
 }
 
 let renderToken = 0;
 
 /** 今のタブを描き直す */
 export async function show() {
-  const tab = currentTab();
+  const { tab, sub } = currentRoute();
   const token = ++renderToken;
   for (const a of document.querySelectorAll('.tabs a')) {
     if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
@@ -35,7 +36,7 @@ export async function show() {
   const box = document.createElement('div');
   try {
     await ready;
-    await VIEWS[tab].render(box, { today: localDateStr(new Date()), refresh: show });
+    await VIEWS[tab].render(box, { today: localDateStr(new Date()), sub, refresh: show });
   } catch (e) {
     console.error(e);
     box.replaceChildren(

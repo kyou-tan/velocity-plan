@@ -21,6 +21,63 @@ export function h(tag, attrs = {}, ...children) {
   return el;
 }
 
+let fieldSeq = 0;
+
+/**
+ * ラベルつきの入力欄。{ label, input, hint, unit, key } → 要素。
+ * key をつけると、エラーの文言を出す場所(.field-error[data-for=key])ができる。
+ */
+export function field({ label, input, hint, unit, key }) {
+  const id = input.id || `f${++fieldSeq}`;
+  input.id = id;
+  if (key) input.name = key;
+  const errId = `${id}-err`;
+  if (key) input.setAttribute('aria-describedby', errId);
+  return h('div', { class: 'field' },
+    h('label', { for: id }, label),
+    unit ? h('div', { class: 'with-unit' }, input, h('span', { class: 'unit' }, unit)) : input,
+    hint ? h('p', { class: 'hint' }, hint) : null,
+    key ? h('p', { class: 'field-error', id: errId, dataset: { for: key } }) : null);
+}
+
+/** 数字の入力欄(テンキー) */
+export function numberInput(value = '', attrs = {}) {
+  return h('input', {
+    type: 'text', inputmode: 'decimal', autocomplete: 'off', enterkeyhint: 'done', value, ...attrs,
+  });
+}
+
+/**
+ * 横並びの選択ボタン(ラジオ)。options: [[value, label], ...]
+ * 選んだ値は form の name で読める。
+ */
+export function segmented(name, options, value, label) {
+  return h('fieldset', { class: 'seg' },
+    label ? h('legend', {}, label) : null,
+    h('div', { class: 'seg-items' },
+      options.map(([v, text]) => h('label', { class: 'seg-item' },
+        h('input', { type: 'radio', name, value: v, checked: v === value }),
+        h('span', {}, text)))),
+    h('p', { class: 'field-error', dataset: { for: name } }));
+}
+
+/** エラーの文言を出す(errors: { key: 文言 })。最初のエラーの欄にフォーカス */
+export function showErrors(form, errors) {
+  for (const el of form.querySelectorAll('.field-error')) {
+    el.textContent = errors[el.dataset.for] ?? '';
+  }
+  for (const el of form.querySelectorAll('[aria-invalid]')) el.removeAttribute('aria-invalid');
+  let first = null;
+  for (const key of Object.keys(errors)) {
+    const input = form.elements[key];
+    const el = input instanceof RadioNodeList ? input[0] : input;
+    if (!el) continue;
+    el.setAttribute('aria-invalid', 'true');
+    first ??= el;
+  }
+  first?.focus();
+}
+
 let toastTimer = null;
 
 /** 画面下に短いお知らせを出す */
