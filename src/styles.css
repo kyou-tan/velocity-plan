@@ -1,0 +1,177 @@
+/* 球速アップ管理: 共通スタイル(ライト/ダーク) */
+:root {
+  color-scheme: light dark;
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --text: #16202c;
+  --muted: #5b6776;
+  --border: #d6dce4;
+  --accent: #1f5fa8;
+  --accent-text: #ffffff;
+  --ok: #1d7a46;
+  --warn: #b35c00;
+  --bad: #c0352b;
+  --tab-h: 60px;
+  --radius: 12px;
+  --tap: 44px;
+  font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15191f;
+    --surface: #1e242c;
+    --surface-2: #29313b;
+    --text: #e8edf3;
+    --muted: #9aa6b4;
+    --border: #3a4450;
+    --accent: #6aa8f0;
+    --accent-text: #0c1724;
+    --ok: #4cc283;
+    --warn: #f0a24b;
+    --bad: #f07a70;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  -webkit-tap-highlight-color: transparent;
+}
+
+main {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: calc(12px + env(safe-area-inset-top)) 16px calc(var(--tab-h) + 24px + env(safe-area-inset-bottom));
+  outline: none;
+}
+
+h1 { font-size: 1.35rem; margin: 4px 0 12px; }
+h2 { font-size: 1.1rem; margin: 20px 0 8px; }
+h3 { font-size: 1rem; margin: 12px 0 4px; }
+p { margin: 6px 0; }
+.muted { color: var(--muted); }
+.small { font-size: 0.875rem; }
+.loading { color: var(--muted); text-align: center; margin-top: 30vh; }
+
+/* カード */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  margin: 10px 0;
+}
+
+/* ボタン・入力(タップ領域44px以上) */
+.btn, button, input, select, textarea {
+  font: inherit;
+  color: inherit;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  cursor: pointer;
+  text-decoration: none;
+}
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+.btn.danger { color: var(--bad); }
+.btn.small { min-height: 36px; padding: 0 12px; }
+.btn:disabled { opacity: 0.5; }
+.btn:active { transform: translateY(1px); }
+
+input, select, textarea {
+  min-height: var(--tap);
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-visible, .tabs a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+label { display: block; margin: 10px 0 4px; font-weight: 600; font-size: 0.95rem; }
+
+/* 下部のタブ */
+.tabs {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  height: calc(var(--tab-h) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  z-index: 10;
+}
+.tabs a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: var(--tap);
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 0.75rem;
+}
+.tabs a[aria-current="page"] { color: var(--accent); font-weight: 700; }
+.tabs .ic {
+  width: 24px; height: 24px;
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* お知らせ */
+.banner {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.banner[hidden] { display: none; }
+.banner .btn { background: var(--accent-text); color: var(--accent); border: 0; }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--tab-h) + 16px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--text);
+  color: var(--bg);
+  z-index: 30;
+  font-size: 0.95rem;
+}
+.toast[hidden] { display: none; }
+
+.error { color: var(--bad); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .toast { transition: opacity 0.2s; }
+}

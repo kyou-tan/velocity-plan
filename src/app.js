@@ -1,0 +1,94 @@
+// アプリの入口: 初期データの用意、タブの切り替え、オフライン用の Service Worker
+import { ensureSeeded } from './db.js';
+import { buildSeed } from './seed.js';
+import { localDateStr } from './logic/dates.js';
+import { h } from './ui.js';
+import * as home from './views/home.js';
+import * as record from './views/record.js';
+import * as graph from './views/graph.js';
+import * as plan from './views/plan.js';
+import * as settings from './views/settings.js';
+
+const VIEWS = { home, record, graph, plan, settings };
+const viewEl = document.getElementById('view');
+
+const ready = ensureSeeded(buildSeed).then(() => {
+  // 端末の空きが少なくてもデータが消されにくくする(対応していれば)
+  navigator.storage?.persist?.().catch(() => {});
+});
+
+function currentTab() {
+  const name = location.hash.slice(1).split('/')[0];
+  return Object.hasOwn(VIEWS, name) ? name : 'home';
+}
+
+let renderToken = 0;
+
+/** 今のタブを描き直す */
+export async function show() {
+  const tab = currentTab();
+  const token = ++renderToken;
+  for (const a of document.querySelectorAll('.tabs a')) {
+    if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+  const box = document.createElement('div');
+  try {
+    await ready;
+    await VIEWS[tab].render(box, { today: localDateStr(new Date()), refresh: show });
+  } catch (e) {
+    console.error(e);
+    box.replaceChildren(
+      h('h1', {}, 'うまく表示できませんでした'),
+      h('p', { class: 'error' }, String(e?.message ?? e)),
+      h('p', { class: 'muted small' }, 'プライベートブラウズでは保存できないことがあります。通常の画面かホーム画面のアイコンから開いてください。'),
+    );
+  }
+  if (token !== renderToken) return; // 途中で別のタブに切り替わった
+  viewEl.replaceChildren(box);
+}
+
+window.addEventListener('hashchange', () => {
+  show();
+  window.scrollTo(0, 0);
+});
+show();
+
+// --- オフライン用 Service Worker と更新のお知らせ ---
+if ('serviceWorker' in navigator) {
+  const banner = document.getElementById('update');
+  const button = document.getElementById('update-btn');
+  let updateRequested = false;
+
+  const offerUpdate = (worker) => {
+    banner.hidden = false;
+    button.onclick = () => {
+      updateRequested = true;
+      button.disabled = true;
+      worker.postMessage('skipWaiting');
+    };
+  };
+
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (updateRequested) location.reload();
+  });
+
+  window.addEventListener('load', async () => {
+    try {
+      const reg = await navigator.serviceWorker.register('./sw.js');
+      if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const worker = reg.installing;
+        worker?.addEventListener('statechange', () => {
+          if (worker.state === 'installed' && navigator.serviceWorker.controller) offerUpdate(worker);
+        });
+      });
+      // アプリに戻ってきたときに新しい版を確かめる
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') reg.update().catch(() => {});
+      });
+    } catch (e) {
+      console.warn('Service Worker を登録できませんでした', e);
+    }
+  });
+}
