@@ -78,6 +78,29 @@ export function showErrors(form, errors) {
   first?.focus();
 }
 
+/** フォームの値を { name: 文字列 | 真偽 } にする */
+export function readForm(form) {
+  const out = {};
+  for (const el of form.elements) {
+    if (!el.name) continue;
+    if (el.type === 'checkbox') out[el.name] = el.checked;
+    else if (el.type === 'radio') { if (el.checked) out[el.name] = el.value; }
+    else out[el.name] = el.value;
+  }
+  return out;
+}
+
+/** 文字の入力欄 */
+export function textInput(value = '', attrs = {}) {
+  return h('input', { type: 'text', autocomplete: 'off', value, ...attrs });
+}
+
+/** 画面内の切り替え(href の配列) */
+export function subtabs(label, items, current) {
+  return h('nav', { class: 'subtabs', 'aria-label': label },
+    items.map(([id, text, href]) => h('a', { href, 'aria-current': id === current ? 'page' : null }, text)));
+}
+
 let toastTimer = null;
 
 /** 画面下に短いお知らせを出す */

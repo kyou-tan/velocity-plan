@@ -22,6 +22,10 @@ const ASSETS = [
   './src/views/record.js',
   './src/views/graph.js',
   './src/views/plan.js',
+  './src/views/planGoal.js',
+  './src/views/planMilestones.js',
+  './src/views/planMenu.js',
+  './src/views/planDiagnoses.js',
   './src/views/settings.js',
   './src/logic/dates.js',
   './src/logic/feasibility.js',
@@ -35,6 +39,7 @@ const ASSETS = [
   './src/logic/records.js',
   './src/logic/home.js',
   './src/logic/graph.js',
+  './src/logic/plan.js',
   './src/chart.js',
 ];
 

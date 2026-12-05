@@ -1,9 +1,22 @@
-// 計画(中身は後のPRで作る)
-import { h } from '../ui.js';
+// 計画: 目標と判定・マイルストーン・段階と週メニュー・診断
+import { h, subtabs } from '../ui.js';
+import * as goal from './planGoal.js';
+import * as milestones from './planMilestones.js';
+import * as menu from './planMenu.js';
+import * as diagnoses from './planDiagnoses.js';
 
-export async function render(root) {
+const SECTIONS = [
+  ['goal', '目標', goal],
+  ['milestones', 'マイルストーン', milestones],
+  ['menu', 'メニュー', menu],
+  ['diagnoses', '診断', diagnoses],
+];
+
+export async function render(root, ctx) {
+  const current = SECTIONS.find(([id]) => id === ctx.sub) ?? SECTIONS[0];
   root.append(
     h('h1', {}, '計画'),
-    h('div', { class: 'card' }, h('p', { class: 'muted' }, '目標・マイルストーン・週メニュー・診断をここに作ります(準備中)。')),
+    subtabs('計画の項目', SECTIONS.map(([id, label]) => [id, label, `#plan/${id}`]), current[0]),
   );
+  await current[2].render(root, ctx);
 }

@@ -1,6 +1,6 @@
 // 記録: 球速(F4)・体組成(F5)・メディシンボール投げ(F6)の入力・修正・削除
 import { getAll, put, remove } from '../db.js';
-import { h, field, numberInput, segmented, showErrors, toast } from '../ui.js';
+import { h, field, numberInput, segmented, showErrors, toast, readForm } from '../ui.js';
 import {
   validateSpeed, validateBody, validateMedball, sortRecent, shortDate, numberText,
   DEVICE_LABELS, METHOD_LABELS, DEFAULT_BALL_KG,
@@ -130,18 +130,6 @@ function buildForm(kind, conf, current, records, ctx) {
     }
   });
   return form;
-}
-
-/** フォームの値を { name: 文字列 | 真偽 } にする */
-function readForm(form) {
-  const out = {};
-  for (const el of form.elements) {
-    if (!el.name) continue;
-    if (el.type === 'checkbox') out[el.name] = el.checked;
-    else if (el.type === 'radio') { if (el.checked) out[el.name] = el.value; }
-    else out[el.name] = el.value;
-  }
-  return out;
 }
 
 function dateField(value, ctx) {
