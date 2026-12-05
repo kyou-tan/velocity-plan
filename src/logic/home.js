@@ -1,0 +1,123 @@
+// ホーム画面に出す内容をまとめる(画面から切り離して テストする)
+import { toDay, diffDays } from './dates.js';
+import { menuFor, formatPrescription, hasWeight } from './menu.js';
+import { targetKg } from './weights.js';
+import { rollingAverage, splitByDevice, FIELDS } from './body.js';
+import { nextMilestone, speedStatus, STATUS_LABELS } from './compare.js';
+import { needsBackupReminder } from './backupFormat.js';
+import { PITCHER_ID } from './records.js';
+
+const round1 = (x) => Math.round(x * 10) / 10;
+
+/** 今の球速: 今日を含む直近7日の最高。なければ最後に記録した日の最高 */
+export function currentSpeed(speeds, today) {
+  const past = speeds.filter((s) => s.date <= today);
+  if (past.length === 0) return null;
+  const end = toDay(today);
+  const recent = past.filter((s) => toDay(s.date) > end - 7);
+  if (recent.length) {
+    return { value: Math.max(...recent.map((s) => s.kmh)), date: null, recent: true };
+  }
+  const lastDate = past.reduce((m, s) => (s.date > m ? s.date : m), past[0].date);
+  const sameDay = past.filter((s) => s.date === lastDate);
+  return { value: Math.max(...sameDay.map((s) => s.kmh)), date: lastDate, recent: false };
+}
+
+/** 今の体重: 7日平均(家を優先、足りなければジム)。どちらも足りなければ insufficient */
+export function currentWeight(bodies, today) {
+  const { home, gym } = splitByDevice(bodies.filter((b) => b.date <= today));
+  for (const [device, recs] of [['home', home], ['gym', gym]]) {
+    const avg = rollingAverage(recs, today, FIELDS.weight);
+    if (!avg.insufficient) return { value: avg.value, device, insufficient: false };
+  }
+  return { value: null, device: null, insufficient: true };
+}
+
+/** 今のメディシンボール: 最後に記録した日の最長距離 */
+export function currentMedball(medballs, today) {
+  const past = medballs.filter((m) => m.date <= today);
+  if (past.length === 0) return null;
+  const lastDate = past.reduce((m, r) => (r.date > m ? r.date : m), past[0].date);
+  return { value: Math.max(...past.filter((r) => r.date === lastDate).map((r) => r.distanceM)), date: lastDate };
+}
+
+/** 体重を増やす目標か減らす目標か */
+export function weightDirection(goal) {
+  const t = goal?.weightTarget;
+  if (!t || t.start == null || t.target == null) return 'up';
+  return Number(t.target) >= Number(t.start) ? 'up' : 'down';
+}
+
+/**
+ * 「やった」「重すぎた」を押したあとのその日のチェック。null なら記録を消す。
+ * - やった: ついていれば外す(重すぎたも一緒に外す)。なければつける
+ * - 重すぎた: ついていれば外す(やったは残す)。なければ「やった」と一緒につける
+ */
+export function toggleCheck(existing, action, date) {
+  const done = !!existing?.done;
+  const heavy = !!existing?.tooHeavy;
+  if (action === 'done') {
+    if (done) return null;
+    return { pitcherId: PITCHER_ID, date, done: true, tooHeavy: heavy };
+  }
+  if (action === 'heavy') {
+    return { pitcherId: PITCHER_ID, date, done: true, tooHeavy: !heavy };
+  }
+  throw new Error(`知らない操作: ${action}`);
+}
+
+/** マイルストーンとの差の1行 */
+function gapRow(label, unit, target, actual, direction = 'up') {
+  if (target == null) return null;
+  if (actual == null) return { label, unit, target, actual: null, gap: null, reached: false };
+  const gap = round1(direction === 'down' ? actual - target : target - actual);
+  return { label, unit, target, actual: round1(actual), gap, reached: gap <= 0 };
+}
+
+/**
+ * ホームの中身。
+ * data: { goal, milestones, speeds, bodies, medballs, checks, phases, menuItems, lastExportAt }
+ */
+export function homeSummary(data, today, now = new Date()) {
+  const { goal, milestones = [], speeds = [], bodies = [], medballs = [], checks = [], phases = [], menuItems = [] } = data;
+
+  // 今日のメニュー
+  const { phase, items } = menuFor(today, phases, menuItems);
+  const check = checks.find((c) => c.date === today) ?? null;
+  const menu = items.map((item) => {
+    const kg = phase ? targetKg(item, phase, today, checks) : null;
+    return { name: item.name, prescription: formatPrescription(item, kg), aim: item.aim ?? '', weighted: hasWeight(item) };
+  });
+  const upcomingPhase = phase ? null : [...phases].sort((a, b) => (a.from < b.from ? -1 : 1)).find((p) => p.from > today) ?? null;
+
+  // 次のマイルストーンと今の差
+  const next = nextMilestone(milestones, today);
+  const speedNow = currentSpeed(speeds, today);
+  const weightNow = currentWeight(bodies, today);
+  const medballNow = currentMedball(medballs, today);
+  const gaps = next ? [
+    gapRow('球速', 'km/h', next.kmh, speedNow?.value ?? null),
+    gapRow('体重', 'kg', next.weightKg ?? null, weightNow.value, weightDirection(goal)),
+    gapRow('メディシンボール', 'm', next.medballM ?? null, medballNow?.value ?? null),
+  ].filter(Boolean) : [];
+
+  const status = speedStatus(milestones, speeds, today);
+
+  return {
+    today,
+    daysLeft: goal ? diffDays(today, goal.targetDate) : null,
+    goal: goal ? { date: goal.targetDate, kmh: goal.targetKmh } : null,
+    phase,
+    upcomingPhase,
+    menu,
+    hasWeighted: menu.some((m) => m.weighted),
+    check,
+    next,
+    speedNow,
+    weightNow,
+    medballNow,
+    gaps,
+    status: { ...status, label: STATUS_LABELS[status.status] },
+    backupReminder: needsBackupReminder(data.lastExportAt ?? null, now),
+  };
+}
