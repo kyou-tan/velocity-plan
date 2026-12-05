@@ -225,3 +225,28 @@ export function validateDiagnosis(input, today) {
   if (input.id !== undefined) record.id = input.id;
   return done(record, errors);
 }
+
+/**
+ * 帯(設定画面)。input: { cautious, standard, optimistic }(km/h/月の文字列)
+ * 判定は「慎重 < 標準 < 楽観」の順を前提にするので、その順でないとエラー。
+ */
+export function validateBands(input, current) {
+  const errors = {};
+  const labels = { cautious: '慎重', standard: '標準', optimistic: '楽観' };
+  const values = {};
+  for (const [name, label] of Object.entries(labels)) {
+    values[name] = num(input[name], name, `${label}の伸び`, { required: true, min: 0.01, max: 10, unit: 'km/h', digits: 2 }, errors);
+  }
+  if (!errors.cautious && !errors.standard && values.cautious >= values.standard) {
+    errors.standard = '標準は慎重より大きくしてください';
+  }
+  if (!errors.standard && !errors.optimistic && values.standard >= values.optimistic) {
+    errors.optimistic = '楽観は標準より大きくしてください';
+  }
+  if (Object.keys(errors).length) return { record: null, errors };
+  const byName = Object.fromEntries((current ?? []).map((b) => [b.name, b]));
+  return {
+    record: Object.entries(labels).map(([name, label]) => ({ ...(byName[name] ?? {}), name, label, kmhPerMonth: values[name] })),
+    errors,
+  };
+}

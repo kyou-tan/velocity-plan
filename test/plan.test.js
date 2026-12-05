@@ -87,3 +87,15 @@ test('診断の記録', () => {
   const bad = validateDiagnosis({ date: '2026-12-13', observation: '', priority: 'x' }, '2026-12-12');
   assert.deepEqual(Object.keys(bad.errors).sort(), ['date', 'observation', 'priority']);
 });
+
+test('帯: 慎重 < 標準 < 楽観 の順', async () => {
+  const { validateBands } = await import('../src/logic/plan.js');
+  const { DEFAULT_BANDS } = await import('../src/logic/feasibility.js');
+  const ok = validateBands({ cautious: '0.5', standard: '0.9', optimistic: '1.8' }, DEFAULT_BANDS);
+  assert.deepEqual(ok.record.map((b) => [b.name, b.label, b.kmhPerMonth]),
+    [['cautious', '慎重', 0.5], ['standard', '標準', 0.9], ['optimistic', '楽観', 1.8]]);
+  assert.match(validateBands({ cautious: '1', standard: '0.9', optimistic: '1.8' }).errors.standard, /慎重より大きく/);
+  assert.match(validateBands({ cautious: '0.5', standard: '2', optimistic: '1.8' }).errors.optimistic, /標準より大きく/);
+  assert.match(validateBands({ cautious: '', standard: '0.9', optimistic: '1.8' }).errors.cautious, /入れて/);
+  assert.match(validateBands({ cautious: '0', standard: '0.9', optimistic: '1.8' }).errors.cautious, /範囲/);
+});

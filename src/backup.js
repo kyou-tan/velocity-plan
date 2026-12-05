@@ -36,6 +36,7 @@ export async function exportBackup(now = new Date()) {
   const data = await exportAll();
   const meta = data.meta.filter((m) => m.key !== 'lastExportAt');
   meta.push({ key: 'lastExportAt', value: now.toISOString() });
+  meta.sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : 0)); // 端末と同じ順(キー順)
   const json = JSON.stringify(buildExport({ ...data, meta }, now), null, 1);
   const saved = await saveFile(new Blob([json], { type: 'application/json' }), exportFileName(now));
   if (saved) await setMeta('lastExportAt', now.toISOString());
