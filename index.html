@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>球速アップ管理</title>
+  <meta name="description" content="球速120km/hまでの計画・記録・見直し">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#15191f" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="球速アップ">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./src/styles.css">
+  <link rel="modulepreload" href="./src/app.js">
+  <script type="module" src="./src/app.js"></script>
+</head>
+<body>
+  <div id="update" class="banner" hidden>
+    <span>新しい版があります</span>
+    <button type="button" id="update-btn" class="btn small">更新する</button>
+  </div>
+  <main id="view" tabindex="-1" aria-live="polite">
+    <p class="loading">読み込み中…</p>
+  </main>
+  <nav class="tabs" aria-label="画面の切り替え">
+    <a href="#home" data-tab="home"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7M6 9.5V20h12V9.5"/></svg>ホーム</a>
+    <a href="#record" data-tab="record"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>記録</a>
+    <a href="#graph" data-tab="graph"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M5 16l5-5 3 3 6-7"/></svg>グラフ</a>
+    <a href="#plan" data-tab="plan"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>計画</a>
+    <a href="#settings" data-tab="settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4"/></svg>設定</a>
+  </nav>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <noscript>このアプリを使うには JavaScript を有効にしてください。</noscript>
+</body>
+</html>
