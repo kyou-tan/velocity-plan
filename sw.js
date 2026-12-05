@@ -32,6 +32,7 @@ const ASSETS = [
   './src/logic/weights.js',
   './src/logic/compare.js',
   './src/logic/backupFormat.js',
+  './src/logic/records.js',
 ];
 
 self.addEventListener('install', (event) => {
