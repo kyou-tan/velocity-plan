@@ -8,6 +8,19 @@ export const STORE_NAMES = [
 
 export const REMIND_AFTER_DAYS = 7;
 
+/** 読み込み前の確認に出す名前(meta は出さない) */
+export const STORE_LABELS = {
+  goals: '目標', milestones: 'マイルストーン', bands: '帯', speeds: '球速', bodies: '体組成',
+  medballs: 'メディシンボール', phases: '段階', menuItems: 'メニュー', checks: '実施チェック', diagnoses: '診断',
+};
+
+/** 「球速 12件、体組成 30件、…」のような件数の一覧 */
+export function countSummary(data) {
+  return Object.entries(STORE_LABELS).map(([name, label]) => ({
+    name, label, count: (data[name] ?? []).length,
+  }));
+}
+
 /** 書き出すJSONのオブジェクト */
 export function buildExport(data, now = new Date()) {
   const out = {};

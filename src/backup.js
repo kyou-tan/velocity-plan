@@ -1,0 +1,53 @@
+// F10: バックアップの書き出しと読み込み(画面から呼ぶ)
+import { exportAll, replaceAll, setMeta } from './db.js';
+import { buildExport, exportFileName, parseImport } from './logic/backupFormat.js';
+
+function isIOS() {
+  const ua = navigator.userAgent;
+  return /iPad|iPhone|iPod/.test(ua) || (ua.includes('Macintosh') && navigator.maxTouchPoints > 1);
+}
+
+async function saveFile(blob, name) {
+  // iPhone のホーム画面アプリでは共有シートから「"ファイル"に保存」する
+  if (isIOS() && navigator.canShare) {
+    const file = new File([blob], name, { type: 'application/json' });
+    if (navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file] });
+        return true;
+      } catch (e) {
+        if (e.name === 'AbortError') return false; // 共有シートを閉じた
+      }
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return true;
+}
+
+/** 全データを1つのJSONファイルに書き出す。書き出したら true */
+export async function exportBackup(now = new Date()) {
+  const data = await exportAll();
+  const meta = data.meta.filter((m) => m.key !== 'lastExportAt');
+  meta.push({ key: 'lastExportAt', value: now.toISOString() });
+  const json = JSON.stringify(buildExport({ ...data, meta }, now), null, 1);
+  const saved = await saveFile(new Blob([json], { type: 'application/json' }), exportFileName(now));
+  if (saved) await setMeta('lastExportAt', now.toISOString());
+  return saved;
+}
+
+/** 選んだファイルを読んで検証する(まだ保存はしない)。おかしければ日本語の Error */
+export async function readBackupFile(file) {
+  return parseImport(await file.text());
+}
+
+/** 検証済みのバックアップで全データを置き換える */
+export function restoreBackup(parsed) {
+  return replaceAll(parsed.data);
+}
