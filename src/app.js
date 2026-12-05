@@ -6,10 +6,11 @@ import { h } from './ui.js';
 import * as home from './views/home.js';
 import * as record from './views/record.js';
 import * as graph from './views/graph.js';
+import * as calendar from './views/calendar.js';
 import * as plan from './views/plan.js';
 import * as settings from './views/settings.js';
 
-const VIEWS = { home, record, graph, plan, settings };
+const VIEWS = { home, record, graph, calendar, plan, settings };
 const viewEl = document.getElementById('view');
 
 const ready = ensureSeeded(buildSeed).then(() => {
