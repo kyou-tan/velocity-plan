@@ -33,6 +33,7 @@ const ASSETS = [
   './src/logic/compare.js',
   './src/logic/backupFormat.js',
   './src/logic/records.js',
+  './src/logic/home.js',
 ];
 
 self.addEventListener('install', (event) => {
