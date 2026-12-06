@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  currentSpeed, currentWeight, currentMedball, weightDirection, toggleCheck, homeSummary,
+  currentSpeed, currentWeight, currentMedball, weightDirection, checkedIds, toggleItem, toggleHeavy, nextTrainingDay, homeSummary,
 } from '../src/logic/home.js';
 import { buildSeed } from '../src/seed.js';
 import { addDays } from '../src/logic/dates.js';
@@ -41,15 +41,64 @@ test('体重の目標の向き', () => {
   assert.equal(weightDirection({ weightTarget: null }), 'up');
 });
 
-test('「やった」「重すぎた」の1タップ', () => {
+test('種目ごとのチェック: 全部ついたら「やった」、全部外すと記録を消す', () => {
   const d = '2026-12-13';
-  const done = toggleCheck(null, 'done', d);
-  assert.deepEqual(done, { pitcherId: 'me', date: d, done: true, tooHeavy: false });
-  assert.equal(toggleCheck(done, 'done', d), null); // もう一度押すと外れる
-  const heavy = toggleCheck(null, 'heavy', d);
-  assert.deepEqual(heavy, { pitcherId: 'me', date: d, done: true, tooHeavy: true }); // 重すぎた = やった + 重すぎた
-  assert.deepEqual(toggleCheck(heavy, 'heavy', d), { pitcherId: 'me', date: d, done: true, tooHeavy: false });
-  assert.equal(toggleCheck(heavy, 'done', d), null);
+  const ids = [1, 2, 3];
+  const one = toggleItem(null, 2, ids, d);
+  assert.deepEqual(one, { pitcherId: 'me', date: d, done: false, tooHeavy: false, items: [2] });
+  const two = toggleItem(one, 3, ids, d);
+  const all = toggleItem(two, 1, ids, d);
+  assert.deepEqual(all, { pitcherId: 'me', date: d, done: true, tooHeavy: false, items: [1, 2, 3] }); // メニュー順
+  assert.deepEqual(toggleItem(all, 2, ids, d).done, false); // 1つ外すと「やった」も外れる
+  assert.equal(toggleItem(one, 2, ids, d), null);
+});
+
+test('「重すぎた」は種目のチェックと別に切り替わる', () => {
+  const d = '2026-12-13';
+  const ids = [1, 2];
+  const heavy = toggleHeavy(null, ids, d);
+  assert.deepEqual(heavy, { pitcherId: 'me', date: d, done: false, tooHeavy: true, items: [] });
+  assert.equal(toggleHeavy(heavy, ids, d), null);
+  const withItem = toggleItem(heavy, 1, ids, d);
+  assert.deepEqual(withItem, { pitcherId: 'me', date: d, done: false, tooHeavy: true, items: [1] });
+  assert.deepEqual(toggleHeavy(withItem, ids, d), { pitcherId: 'me', date: d, done: false, tooHeavy: false, items: [1] });
+  assert.deepEqual(toggleItem(withItem, 1, ids, d), { pitcherId: 'me', date: d, done: false, tooHeavy: true, items: [] });
+});
+
+test('種目ごとのチェックがない古い「やった」は全部済み扱い', () => {
+  const old = { pitcherId: 'me', date: '2026-12-13', done: true, tooHeavy: false };
+  assert.deepEqual(checkedIds(old, [1, 2]), [1, 2]);
+  assert.deepEqual(checkedIds({ ...old, done: false }, [1, 2]), []);
+  assert.deepEqual(toggleItem(old, 1, [1, 2], old.date).items, [2]);
+  const h = homeSummary(data({ checks: [old] }), '2026-12-13');
+  assert.equal(h.allDone, true);
+  assert.equal(h.doneIds.length, 6);
+});
+
+test('ホーム: 済んだ種目の数', () => {
+  const h0 = homeSummary(data(), '2026-12-13');
+  const ids = h0.menu.map((m) => m.id);
+  assert.equal(ids.every((id) => id != null), true);
+  const check = toggleItem(toggleItem(null, ids[0], ids, '2026-12-13'), ids[4], ids, '2026-12-13');
+  const h = homeSummary(data({ checks: [check] }), '2026-12-13');
+  assert.deepEqual(h.doneIds, [ids[0], ids[4]]);
+  assert.equal(h.allDone, false);
+});
+
+test('休みの日は次に種目がある日を出す', () => {
+  const wed = homeSummary(data(), '2026-12-09');
+  assert.equal(wed.nextDay.date, '2026-12-10');
+  assert.equal(wed.nextDay.days, 1);
+  assert.ok(wed.nextDay.names.length > 0);
+  assert.equal(homeSummary(data(), '2026-12-13').nextDay, null); // 種目がある日は出さない
+  assert.equal(nextTrainingDay('2027-01-31', seed.phases, seed.menuItems), null); // 2. パワーはまだメニューなし
+  assert.equal(homeSummary(data(), '2027-02-07').phaseEmpty, true);
+});
+
+test('記録が1件もないうちはバックアップのお知らせを出さない', () => {
+  const now = new Date('2027-01-02T00:00:00Z');
+  assert.equal(homeSummary(data({ lastExportAt: null }), '2027-01-02', now).backupReminder, false);
+  assert.equal(homeSummary(data({ lastExportAt: null, diagnoses: [{ date: '2027-01-01' }] }), '2027-01-02', now).backupReminder, true);
 });
 
 test('ホーム: 日曜のメニューは目標の重さつき', () => {
