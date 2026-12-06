@@ -1,5 +1,5 @@
 // ホーム画面に出す内容をまとめる(画面から切り離して テストする)
-import { toDay, diffDays } from './dates.js';
+import { toDay, diffDays, addDays } from './dates.js';
 import { menuFor, formatPrescription, hasWeight } from './menu.js';
 import { targetKg } from './weights.js';
 import { rollingAverage, splitByDevice, FIELDS } from './body.js';
@@ -49,21 +49,41 @@ export function weightDirection(goal) {
 }
 
 /**
- * 「やった」「重すぎた」を押したあとのその日のチェック。null なら記録を消す。
- * - やった: ついていれば外す(重すぎたも一緒に外す)。なければつける
- * - 重すぎた: ついていれば外す(やったは残す)。なければ「やった」と一緒につける
+ * その日にチェック済みの種目の id(今日のメニューの順)。
+ * 種目ごとのチェックがない古い記録で「やった」がついていれば、全部済み扱い。
  */
-export function toggleCheck(existing, action, date) {
-  const done = !!existing?.done;
-  const heavy = !!existing?.tooHeavy;
-  if (action === 'done') {
-    if (done) return null;
-    return { pitcherId: PITCHER_ID, date, done: true, tooHeavy: heavy };
+export function checkedIds(check, itemIds) {
+  if (!check) return [];
+  if (Array.isArray(check.items)) return itemIds.filter((id) => check.items.includes(id));
+  return check.done ? [...itemIds] : [];
+}
+
+function dayCheck(date, items, itemIds, tooHeavy) {
+  if (!items.length && !tooHeavy) return null; // 何もついていなければ記録を消す
+  return { pitcherId: PITCHER_ID, date, done: itemIds.length > 0 && items.length === itemIds.length, tooHeavy, items };
+}
+
+/** 種目のチェックを切り替えたあとのその日の記録。全部ついたら「やった」。null なら記録を消す */
+export function toggleItem(existing, itemId, itemIds, date) {
+  const set = new Set(checkedIds(existing, itemIds));
+  if (set.has(itemId)) set.delete(itemId);
+  else set.add(itemId);
+  return dayCheck(date, itemIds.filter((id) => set.has(id)), itemIds, !!existing?.tooHeavy);
+}
+
+/** 「重すぎた」を切り替えたあとのその日の記録(種目のチェックはそのまま)。null なら記録を消す */
+export function toggleHeavy(existing, itemIds, date) {
+  return dayCheck(date, checkedIds(existing, itemIds), itemIds, !existing?.tooHeavy);
+}
+
+/** 今日より後で、いちばん近い種目のある日(2週間先まで) */
+export function nextTrainingDay(today, phases, menuItems) {
+  for (let i = 1; i <= 14; i++) {
+    const date = addDays(today, i);
+    const { items } = menuFor(date, phases, menuItems);
+    if (items.length) return { date, days: i, names: items.map((m) => m.name) };
   }
-  if (action === 'heavy') {
-    return { pitcherId: PITCHER_ID, date, done: true, tooHeavy: !heavy };
-  }
-  throw new Error(`知らない操作: ${action}`);
+  return null;
 }
 
 /** マイルストーンとの差の1行 */
@@ -76,18 +96,21 @@ function gapRow(label, unit, target, actual, direction = 'up') {
 
 /**
  * ホームの中身。
- * data: { goal, milestones, speeds, bodies, medballs, checks, phases, menuItems, lastExportAt }
+ * data: { goal, milestones, speeds, bodies, medballs, checks, diagnoses, phases, menuItems, lastExportAt }
  */
 export function homeSummary(data, today, now = new Date()) {
-  const { goal, milestones = [], speeds = [], bodies = [], medballs = [], checks = [], phases = [], menuItems = [] } = data;
+  const {
+    goal, milestones = [], speeds = [], bodies = [], medballs = [], checks = [], diagnoses = [], phases = [], menuItems = [],
+  } = data;
 
   // 今日のメニュー
   const { phase, items } = menuFor(today, phases, menuItems);
   const check = checks.find((c) => c.date === today) ?? null;
   const menu = items.map((item) => {
     const kg = phase ? targetKg(item, phase, today, checks) : null;
-    return { name: item.name, prescription: formatPrescription(item, kg), aim: item.aim ?? '', weighted: hasWeight(item) };
+    return { id: item.id, name: item.name, prescription: formatPrescription(item, kg), aim: item.aim ?? '', weighted: hasWeight(item) };
   });
+  const doneIds = checkedIds(check, menu.map((m) => m.id));
   const upcomingPhase = phase ? null : [...phases].sort((a, b) => (a.from < b.from ? -1 : 1)).find((p) => p.from > today) ?? null;
 
   // 次のマイルストーンと今の差
@@ -109,7 +132,11 @@ export function homeSummary(data, today, now = new Date()) {
     goal: goal ? { date: goal.targetDate, kmh: goal.targetKmh } : null,
     phase,
     upcomingPhase,
+    phaseEmpty: !!phase && !menuItems.some((m) => m.phaseId === phase.id),
     menu,
+    doneIds,
+    allDone: menu.length > 0 && doneIds.length === menu.length,
+    nextDay: menu.length ? null : nextTrainingDay(today, phases, menuItems),
     hasWeighted: menu.some((m) => m.weighted),
     check,
     next,
@@ -118,6 +145,8 @@ export function homeSummary(data, today, now = new Date()) {
     medballNow,
     gaps,
     status: { ...status, label: STATUS_LABELS[status.status] },
-    backupReminder: needsBackupReminder(data.lastExportAt ?? null, now),
+    // 記録が1件もないうちは、バックアップのお知らせを出さない
+    backupReminder: [speeds, bodies, medballs, checks, diagnoses].some((a) => a.length > 0)
+      && needsBackupReminder(data.lastExportAt ?? null, now),
   };
 }

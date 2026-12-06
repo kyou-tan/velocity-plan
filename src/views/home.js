@@ -1,11 +1,14 @@
-// ホーム: 今日のメニューと実施チェック、次のマイルストーンとの差、判定、バックアップのお知らせ
-import { exportAll, put, remove, PITCHER_ID } from '../db.js';
+// 今日: その日にやることのチェックリストと、次の目標
+import { exportAll, get, put, remove, PITCHER_ID } from '../db.js';
 import { h, toast } from '../ui.js';
-import { homeSummary, toggleCheck } from '../logic/home.js';
-import { shortDate, DEVICE_LABELS } from '../logic/records.js';
+import { homeSummary, toggleItem, toggleHeavy } from '../logic/home.js';
+import { shortDate } from '../logic/records.js';
 
 const STATUS_CLASS = { onTrack: 'ok', behind: 'bad', unmeasured: 'warn' };
 const fmt1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
+const monthDay = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
+const opened = new Set(); // ねらいを開いている種目(チェックで描き直しても開いたまま)
+let saving = Promise.resolve(); // 続けてタップしても1つずつ保存する
 
 export async function render(root, ctx) {
   const all = await exportAll();
@@ -17,125 +20,175 @@ export async function render(root, ctx) {
     bodies: all.bodies,
     medballs: all.medballs,
     checks: all.checks,
+    diagnoses: all.diagnoses,
     phases: all.phases,
     menuItems: all.menuItems,
     lastExportAt: meta.lastExportAt,
   }, ctx.today);
 
-  root.append(
+  root.append(...[
+    header(s),
+    s.menu.length ? todoCard(s, ctx) : offCard(s),
+    goalCard(s),
     s.backupReminder ? backupNotice(meta.lastExportAt) : null,
-    h('h1', {}, 'ホーム'),
-    h('p', { class: 'muted' },
+  ].filter(Boolean));
+}
+
+function header(s) {
+  const n = s.menu.length;
+  const title = !s.phase ? '今日'
+    : n ? `今日は ${n}種目`
+      : s.phaseEmpty ? '今日のメニューは未定' : '今日は休み';
+  const out = h('header', { class: 'today-head' },
+    h('p', { class: 'muted small' },
       shortDate(s.today, s.today),
-      s.daysLeft != null && s.daysLeft >= 0 ? `・本番(${shortDate(s.goal.date, s.today)})まで あと${s.daysLeft}日` : ''),
-    menuCard(s, ctx),
-    statusCard(s),
-    milestoneCard(s),
-  );
+      s.daysLeft != null && s.daysLeft >= 0 ? `・本番まで あと${s.daysLeft}日` : ''),
+    h('div', { class: 'today-title' },
+      h('h1', {}, title),
+      n ? h('span', { class: s.allDone ? 'pill ok' : 'today-count' }, s.allDone ? '✓ 全部やった' : `${s.doneIds.length} / ${n}`) : null));
+  if (n) {
+    const fill = h('span');
+    fill.style.width = `${Math.round((s.doneIds.length / n) * 100)}%`;
+    out.append(h('div', {
+      class: `progress${s.allDone ? ' full' : ''}`,
+      role: 'progressbar',
+      'aria-label': 'やった種目',
+      'aria-valuemin': '0',
+      'aria-valuemax': String(n),
+      'aria-valuenow': String(s.doneIds.length),
+    }, fill));
+  }
+  if (s.phase) out.append(h('p', { class: 'muted small phase-line' }, `${s.phase.name}(〜${monthDay(s.phase.to)})`));
+  return out;
+}
+
+function todoCard(s, ctx) {
+  const ids = s.menu.map((m) => m.id);
+  // 保存の直前に今の記録を読み直す(描き直す前に続けて押しても取りこぼさない)
+  const save = (change, message) => {
+    saving = saving.then(async () => {
+      const key = [PITCHER_ID, s.today];
+      const cur = (await get('checks', key)) ?? null;
+      const next = change(cur);
+      if (next) await put('checks', next);
+      else await remove('checks', key);
+      const text = message(cur, next);
+      if (text) toast(text);
+      await ctx.refresh();
+    }).catch((e) => toast(`保存できませんでした: ${e.message}`));
+  };
+
+  const rows = s.menu.map((m) => {
+    const done = s.doneIds.includes(m.id);
+    const aimId = `aim-${m.id}`;
+    const aim = m.aim ? h('p', { class: 'todo-aim', id: aimId, hidden: !opened.has(m.id) }, m.aim) : null;
+    const text = [h('span', { class: 'todo-name' }, m.name), h('span', { class: 'todo-rx' }, m.prescription)];
+    return h('li', { class: `todo-row${done ? ' done' : ''}` },
+      h('button', {
+        type: 'button',
+        class: 'todo-check',
+        'aria-pressed': String(done),
+        'aria-label': `${m.name}をやった`,
+        onclick: () => save(
+          (cur) => toggleItem(cur, m.id, ids, s.today),
+          (cur, next) => (next?.done && !cur?.done ? '全部やりました。おつかれさま!' : null),
+        ),
+      }, h('span', { class: 'box', 'aria-hidden': 'true' })),
+      aim
+        ? h('button', {
+          type: 'button',
+          class: 'todo-body',
+          'aria-expanded': String(opened.has(m.id)),
+          'aria-controls': aimId,
+          onclick: (e) => {
+            const open = !opened.has(m.id);
+            if (open) opened.add(m.id);
+            else opened.delete(m.id);
+            e.currentTarget.setAttribute('aria-expanded', String(open));
+            aim.hidden = !open;
+          },
+        }, text)
+        : h('div', { class: 'todo-body' }, text),
+      aim);
+  });
+
+  const card = h('section', { class: 'card todo-card', 'aria-label': '今日のメニュー' },
+    h('ul', { class: 'todo' }, rows),
+    h('p', { class: 'hint' }, '種目名をタップすると、ねらいが出ます。'));
+
+  if (s.hasWeighted) {
+    const heavy = !!s.check?.tooHeavy;
+    card.append(h('div', { class: 'heavy-row' },
+      h('button', {
+        type: 'button',
+        class: `btn small check heavy${heavy ? ' on' : ''}`,
+        'aria-pressed': String(heavy),
+        onclick: () => save(
+          (cur) => toggleHeavy(cur, ids, s.today),
+          (cur, next) => (next?.tooHeavy ? '「重すぎた」を記録しました(来週は重さを据え置きます)' : '「重すぎた」を外しました'),
+        ),
+      }, heavy ? '✓ 重すぎた' : '重すぎた'),
+      h('span', { class: 'hint' }, 'きつかった日に。来週の重さを据え置きます。')));
+  }
+  return card;
+}
+
+/** 種目がない日: 休み・メニュー未定・段階の前 */
+function offCard(s) {
+  if (!s.phase) {
+    return h('section', { class: 'card' }, h('p', { class: 'muted' }, s.upcomingPhase
+      ? `「${s.upcomingPhase.name}」は ${shortDate(s.upcomingPhase.from, s.today)} から始まります。`
+      : '今日に当てはまる段階がありません。計画の画面で段階を確かめてください。'));
+  }
+  if (s.phaseEmpty) {
+    return h('section', { class: 'card' },
+      h('p', { class: 'muted' }, 'この段階のメニューはまだ作っていません。'),
+      h('a', { class: 'btn', href: '#plan/menu' }, '計画でメニューを作る'));
+  }
+  if (!s.nextDay) return h('section', { class: 'card' }, h('p', { class: 'muted' }, 'しっかり休みましょう。'));
+  const when = s.nextDay.days === 1 ? `明日 ${shortDate(s.nextDay.date, s.today)}` : shortDate(s.nextDay.date, s.today);
+  return h('section', { class: 'card next-day' },
+    h('h2', {}, `次は ${when}・${s.nextDay.names.length}種目`),
+    h('p', { class: 'muted small' }, s.nextDay.names.join('、')),
+    h('a', { class: 'btn', href: '#calendar' }, '予定を見る'));
+}
+
+function goalCard(s) {
+  if (!s.next) return null;
+  const { status, label, milestone, actual } = s.status;
+  const card = h('section', { class: 'card next-goal' },
+    h('div', { class: 'goal-head' },
+      h('h2', {}, `次の目標 ${shortDate(s.next.date, s.today)}`),
+      // 最初の区切りの日より前は、判定するものがないので出さない
+      milestone ? h('span', { class: `pill small ${STATUS_CLASS[status]}` }, label) : null));
+
+  card.append(h('ul', { class: 'goal-rows' }, s.gaps.map((g) => {
+    const now = g.actual != null ? `今 ${fmt1(g.actual)}`
+      : g.label === '体重' && s.weightNow.insufficient ? '今 データ不足' : '今 記録なし';
+    const gap = g.gap == null ? null : g.reached ? '達成' : `あと${fmt1(g.gap)}`;
+    return h('li', {},
+      h('span', { class: 'goal-label' }, g.label),
+      h('strong', {}, `${fmt1(g.target)} ${g.unit}`),
+      h('span', { class: 'muted small' }, now, gap ? h('span', { class: g.reached ? 'ok-text' : '' }, `・${gap}`) : null));
+  })));
+
+  if (status === 'behind') {
+    card.append(
+      h('p', { class: 'small' }, `${shortDate(milestone.date, s.today)} の目標 ${fmt1(milestone.kmh)} km/h に届きませんでした(直前7日の最高 ${fmt1(actual)})。`),
+      h('div', { class: 'actions' },
+        h('a', { class: 'btn', href: '#plan/goal' }, '期限を延ばす'),
+        h('a', { class: 'btn', href: '#plan/menu' }, 'メニューを見直す')));
+  } else if (status === 'unmeasured') {
+    card.append(h('p', { class: 'small' }, `${shortDate(milestone.date, s.today)} までの7日間に球速の記録がありません。`));
+  }
+  card.append(h('a', { class: 'btn record-link', href: '#record' }, '球速を記録する'));
+  return card;
 }
 
 function backupNotice(lastExportAt) {
   const text = lastExportAt
     ? `最後のバックアップ(${new Date(lastExportAt).toLocaleDateString('ja-JP')})から7日以上たちました。`
-    : 'まだバックアップを書き出していません。';
-  return h('div', { class: 'card notice-card', role: 'status' },
-    h('p', {}, text, 'スマホの不具合に備えて、書き出しておきましょう。'),
-    h('a', { class: 'btn', href: '#settings' }, '設定で書き出す'));
-}
-
-function statusCard(s) {
-  const { status, label, milestone, actual } = s.status;
-  const card = h('section', { class: 'card status' },
-    h('div', { class: 'status-head' },
-      h('h2', {}, '判定'),
-      h('span', { class: `pill ${STATUS_CLASS[status]}` }, label)));
-  if (!milestone) {
-    card.append(h('p', { class: 'muted' }, 'まだ最初の区切りの日の前です。'));
-  } else if (status === 'onTrack') {
-    card.append(h('p', {}, `${shortDate(milestone.date, s.today)} の目標 ${fmt1(milestone.kmh)} km/h に届いています(直前7日の最高 ${fmt1(actual)} km/h)。`));
-  } else if (status === 'unmeasured') {
-    card.append(h('p', {}, `${shortDate(milestone.date, s.today)} までの7日間に球速の記録がありません。次の練習で測りましょう。`));
-  } else {
-    card.append(
-      h('p', {}, `${shortDate(milestone.date, s.today)} の目標 ${fmt1(milestone.kmh)} km/h に届いていません(直前7日の最高 ${fmt1(actual)} km/h)。`),
-      h('p', { class: 'muted small' }, '見直しの候補:'),
-      h('div', { class: 'actions' },
-        h('a', { class: 'btn', href: '#plan/goal' }, '期限を延ばす'),
-        h('a', { class: 'btn', href: '#plan/menu' }, 'メニューを見直す')),
-    );
-  }
-  return card;
-}
-
-function milestoneCard(s) {
-  const card = h('section', { class: 'card' });
-  if (!s.next) {
-    card.append(h('h2', {}, '次のマイルストーン'), h('p', { class: 'muted' }, '残っているマイルストーンはありません。'));
-    return card;
-  }
-  card.append(h('h2', {}, `次のマイルストーン ${shortDate(s.next.date, s.today)}`));
-  const rows = s.gaps.map((g) => {
-    const now = g.actual == null ? '記録なし' : fmt1(g.actual);
-    const gapText = g.gap == null ? '—' : g.reached ? '達成' : `あと${fmt1(g.gap)}`;
-    return h('tr', {},
-      h('th', { scope: 'row' }, g.label, h('span', { class: 'unit-s' }, g.unit)),
-      h('td', {}, fmt1(g.target)),
-      h('td', {}, now),
-      h('td', { class: g.reached ? 'ok-text' : '' }, gapText));
-  });
-  card.append(h('table', { class: 'gaps' },
-    h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, '目標'), h('th', {}, '今'), h('th', {}, '差'))),
-    h('tbody', {}, rows)));
-
-  const notes = [];
-  if (s.speedNow && !s.speedNow.recent) notes.push(`球速の「今」は最後の記録(${shortDate(s.speedNow.date, s.today)})の値です。`);
-  else if (s.speedNow) notes.push('球速の「今」は直近7日の最高です。');
-  if (s.gaps.some((g) => g.label === '体重')) {
-    notes.push(s.weightNow.insufficient
-      ? '体重は直近7日のうち5日以上の記録で平均します(今はデータ不足)。'
-      : `体重の「今」は${DEVICE_LABELS[s.weightNow.device]}の7日平均です。`);
-  }
-  for (const n of notes) card.append(h('p', { class: 'hint' }, n));
-  return card;
-}
-
-function menuCard(s, ctx) {
-  const card = h('section', { class: 'card' }, h('h2', {}, '今日のメニュー'));
-  if (!s.phase) {
-    card.append(h('p', { class: 'muted' }, s.upcomingPhase
-      ? `「${s.upcomingPhase.name}」は ${shortDate(s.upcomingPhase.from, s.today)} から始まります。`
-      : '今日に当てはまる段階がありません。計画の画面で段階を確かめてください。'));
-    return card;
-  }
-  card.append(h('p', { class: 'phase' }, h('strong', {}, s.phase.name), s.phase.aim ? h('span', { class: 'muted small' }, ` ${s.phase.aim}`) : null));
-  if (s.menu.length === 0) {
-    card.append(h('p', { class: 'muted' }, '今日は休みです。'));
-    return card;
-  }
-  card.append(h('ol', { class: 'menu' }, s.menu.map((m) => h('li', {},
-    h('div', { class: 'menu-name' }, m.name),
-    h('div', { class: 'menu-rx' }, m.prescription),
-    m.aim ? h('div', { class: 'muted small' }, m.aim) : null))));
-
-  const done = !!s.check?.done;
-  const heavy = !!s.check?.tooHeavy;
-  const press = async (action) => {
-    const next = toggleCheck(s.check, action, s.today);
-    if (next) await put('checks', next);
-    else await remove('checks', [PITCHER_ID, s.today]);
-    toast(next == null ? 'チェックを外しました'
-      : action === 'heavy' && next.tooHeavy ? '「重すぎた」を記録しました(来週は重さを据え置きます)'
-        : action === 'heavy' ? '「重すぎた」を外しました'
-          : '「やった」を記録しました');
-    await ctx.refresh();
-  };
-  card.append(h('div', { class: 'checks' },
-    h('button', { type: 'button', class: `btn check${done ? ' on' : ''}`, 'aria-pressed': String(done), onclick: () => press('done') },
-      done ? '✓ やった' : 'やった'),
-    s.hasWeighted
-      ? h('button', { type: 'button', class: `btn check heavy${heavy ? ' on' : ''}`, 'aria-pressed': String(heavy), onclick: () => press('heavy') },
-        heavy ? '✓ 重すぎた' : '重すぎた')
-      : null));
-  if (s.hasWeighted) card.append(h('p', { class: 'hint' }, '「重すぎた」をつけると、その種目の来週の重さを増やしません。2週続けると約1割下げます。'));
-  return card;
+    : 'まだバックアップしていません。';
+  return h('p', { class: 'notice-line', role: 'status' },
+    text, h('a', { href: '#settings' }, '設定で書き出す'));
 }
