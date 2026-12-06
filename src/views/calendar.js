@@ -1,6 +1,6 @@
 // 予定: 月ごとのカレンダーで「この日にこれをやる」を見る。日付をタップするとその日の種目と重さ
 import { exportAll, PITCHER_ID } from '../db.js';
-import { h } from '../ui.js';
+import { h, help, helpHeading } from '../ui.js';
 import { shortDate } from '../logic/records.js';
 import { WEEKDAY_LABELS } from '../logic/menu.js';
 import { diffDays } from '../logic/dates.js';
@@ -40,14 +40,13 @@ export async function render(root, ctx) {
 
   const daysLeft = goal ? diffDays(today, goal.targetDate) : null;
   root.append(
-    h('h1', {}, '予定'),
+    ...helpHeading('h1', '予定', '日付をタップすると、その日の種目と重さが出ます。◆=マイルストーン ✓=やった 斜線=練習が止まる期間 下の線の色=段階'),
     h('div', { class: 'page-sub' },
       goal && daysLeft >= 0 ? h('p', { class: 'muted' }, `本番(${shortDate(goal.targetDate, today)})まで あと${daysLeft}日`) : h('span'),
       h('a', { class: 'btn small', href: '#plan/goal' }, '計画を直す')),
     monthNav(month, bounds, today),
     phaseLegend(all.phases, month, tones, today),
     calendarTable(month, planOf, tones, showDay, detail),
-    h('p', { class: 'hint cal-keys' }, '◆=マイルストーン ✓=やった 斜線=練習が止まる期間 下の線の色=段階'),
     detail,
     weekCard,
   );
@@ -118,7 +117,13 @@ function calendarTable(month, planOf, tones, showDay, detail) {
 }
 
 function dayDetail(p, goal, today) {
-  const out = [h('h2', {}, shortDate(p.date, today), p.isToday ? h('span', { class: 'h-unit' }, '今日') : null)];
+  const title = h('h2', {}, shortDate(p.date, today), p.isToday ? h('span', { class: 'h-unit' }, '今日') : null);
+  const out = [title];
+  // 先の日の重さは「重すぎた」で変わることを、知りたいときだけ見られるように
+  if (!p.past && !p.isToday && p.items.some((m) => m.weighted)) {
+    const [btn, body] = help('先の重さは「重すぎた」がない場合の予定です。「重すぎた」をつけると変わります。', '先の重さ');
+    out.splice(0, 1, h('div', { class: 'help-head' }, title, btn), body);
+  }
   const tags = [];
   if (p.isTarget) tags.push(h('span', { class: 'pill bad' }, '本番'));
   else if (p.milestone) tags.push(h('span', { class: 'pill accent' }, 'マイルストーン'));
@@ -144,9 +149,6 @@ function dayDetail(p, goal, today) {
       h('div', { class: 'menu-name' }, m.name),
       h('div', { class: 'menu-rx' }, m.text),
       m.aim ? h('div', { class: 'muted small' }, m.aim) : null))));
-    if (!p.past && !p.isToday && p.items.some((m) => m.weighted)) {
-      out.push(h('p', { class: 'hint' }, '先の重さは「重すぎた」がない場合の予定です。「重すぎた」をつけると変わります。'));
-    }
   } else if (!p.phase) {
     out.push(h('p', { class: 'muted' }, p.paused ? '練習が止まる期間です。' : 'どの段階にも入っていない日です。'));
   } else if (p.phaseEmpty) {
@@ -169,7 +171,7 @@ function weekView(phase, menuItems) {
   if (!phase) return [h('h2', {}, '1週間の流れ'), h('p', { class: 'muted' }, '段階がありません。')];
   const rows = weekPattern(phase, menuItems);
   if (rows.every((r) => !r.names.length)) {
-    return [h('h2', {}, `「${phase.name}」の1週間`), h('p', { class: 'muted' }, 'メニューはまだありません。「計画を直す」の「メニュー」で追加できます。')];
+    return [h('h2', {}, `「${phase.name}」の1週間`), h('p', { class: 'muted' }, 'メニューはまだありません。')];
   }
   return [
     h('h2', {}, `「${phase.name}」の1週間`),

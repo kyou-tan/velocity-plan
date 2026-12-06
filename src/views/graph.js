@@ -115,7 +115,7 @@ function bodyCard(bodies, milestones, range, ctx) {
   layers.push({ kind: 'diamonds', points: c.milestones, cls: 'ms', hover: (p) => `マイルストーン ${f1(p.y)} kg` });
   card.append(chart({ range: c.range, layers, ariaLabel: '体重と除脂肪体重の7日平均(kg)' }));
   if (c.insufficient) {
-    card.append(h('p', { class: 'hint' }, '7日平均は、直近7日のうち5日以上の記録が必要です。今はデータ不足なので、測った日の値を薄い点で出しています。'));
+    card.append(h('p', { class: 'hint' }, '記録が少ないので、7日平均の代わりに測った日の値を出しています。'));
   }
   card.append(
     legend([

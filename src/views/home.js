@@ -1,6 +1,6 @@
 // 今日: その日にやることのチェックリストと、次の目標
 import { exportAll, get, put, remove, PITCHER_ID } from '../db.js';
-import { h, toast } from '../ui.js';
+import { h, help, toast } from '../ui.js';
 import { homeSummary, toggleItem, toggleHeavy } from '../logic/home.js';
 import { shortDate } from '../logic/records.js';
 
@@ -113,8 +113,7 @@ function todoCard(s, ctx) {
   });
 
   const card = h('section', { class: 'card todo-card', 'aria-label': '今日のメニュー' },
-    h('ul', { class: 'todo' }, rows),
-    h('p', { class: 'hint' }, '種目名をタップすると、ねらいが出ます。'));
+    h('ul', { class: 'todo' }, rows));
 
   if (s.hasWeighted) {
     const heavy = !!s.check?.tooHeavy;
@@ -128,7 +127,7 @@ function todoCard(s, ctx) {
           (cur, next) => (next?.tooHeavy ? '「重すぎた」を記録しました(来週は重さを据え置きます)' : '「重すぎた」を外しました'),
         ),
       }, heavy ? '✓ 重すぎた' : '重すぎた'),
-      h('span', { class: 'hint' }, 'きつかった日に。来週の重さを据え置きます。')));
+      help('きつかった日につけると、来週の重さを据え置きます。', '重すぎた')));
   }
   return card;
 }
