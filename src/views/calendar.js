@@ -41,7 +41,9 @@ export async function render(root, ctx) {
   const daysLeft = goal ? diffDays(today, goal.targetDate) : null;
   root.append(
     h('h1', {}, '予定'),
-    goal && daysLeft >= 0 ? h('p', { class: 'muted' }, `本番(${shortDate(goal.targetDate, today)})まで あと${daysLeft}日`) : null,
+    h('div', { class: 'page-sub' },
+      goal && daysLeft >= 0 ? h('p', { class: 'muted' }, `本番(${shortDate(goal.targetDate, today)})まで あと${daysLeft}日`) : h('span'),
+      h('a', { class: 'btn small', href: '#plan/goal' }, '計画を直す')),
     monthNav(month, bounds, today),
     phaseLegend(all.phases, month, tones, today),
     calendarTable(month, planOf, tones, showDay, detail),
@@ -150,7 +152,7 @@ function dayDetail(p, goal, today) {
   } else if (p.phaseEmpty) {
     out.push(
       h('p', { class: 'muted' }, 'この段階のメニューはまだ作っていません。'),
-      h('a', { class: 'btn', href: '#plan/menu' }, '計画でメニューを作る'));
+      h('a', { class: 'btn', href: '#plan/menu' }, 'メニューを作る'));
   } else {
     out.push(h('p', { class: 'muted' }, p.paused ? '練習が止まる期間です。' : '休みの日です。'));
   }
@@ -167,7 +169,7 @@ function weekView(phase, menuItems) {
   if (!phase) return [h('h2', {}, '1週間の流れ'), h('p', { class: 'muted' }, '段階がありません。')];
   const rows = weekPattern(phase, menuItems);
   if (rows.every((r) => !r.names.length)) {
-    return [h('h2', {}, `「${phase.name}」の1週間`), h('p', { class: 'muted' }, 'メニューはまだありません。計画の「メニュー」で追加できます。')];
+    return [h('h2', {}, `「${phase.name}」の1週間`), h('p', { class: 'muted' }, 'メニューはまだありません。「計画を直す」の「メニュー」で追加できます。')];
   }
   return [
     h('h2', {}, `「${phase.name}」の1週間`),

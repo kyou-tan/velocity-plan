@@ -3,6 +3,7 @@ import { ensureSeeded } from './db.js';
 import { buildSeed } from './seed.js';
 import { localDateStr } from './logic/dates.js';
 import { h } from './ui.js';
+import { activeTab } from './logic/nav.js';
 import * as home from './views/home.js';
 import * as record from './views/record.js';
 import * as graph from './views/graph.js';
@@ -26,21 +27,31 @@ function currentRoute() {
 
 let renderToken = 0;
 
+/** 右上の歯車(設定へ) */
+function gear(current) {
+  const a = h('a', { class: 'gear', href: '#settings', 'aria-label': '設定', 'aria-current': current ? 'page' : null });
+  a.innerHTML = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.5"/><path class="teeth" d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>';
+  return a;
+}
+
 /** 今のタブを描き直す */
 export async function show() {
   const { tab, sub } = currentRoute();
   const token = ++renderToken;
+  const lit = activeTab(tab, sub);
   for (const a of document.querySelectorAll('.tabs a')) {
-    if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
+    if (a.dataset.tab === lit) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
   const box = document.createElement('div');
+  box.append(gear(tab === 'settings'));
   try {
     await ready;
     await VIEWS[tab].render(box, { today: localDateStr(new Date()), sub, refresh: show });
   } catch (e) {
     console.error(e);
     box.replaceChildren(
+      gear(tab === 'settings'),
       h('h1', {}, 'うまく表示できませんでした'),
       h('p', { class: 'error' }, String(e?.message ?? e)),
       h('p', { class: 'muted small' }, 'プライベートブラウズでは保存できないことがあります。通常の画面かホーム画面のアイコンから開いてください。'),
