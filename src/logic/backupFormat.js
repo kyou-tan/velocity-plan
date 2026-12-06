@@ -8,6 +8,22 @@ export const STORE_NAMES = [
 
 export const REMIND_AFTER_DAYS = 7;
 
+/**
+ * この端末だけに置き、書き出しに入れない meta のキー。
+ * Hevy の API キーはアカウントの鍵なので、ファイルに残さない。読み込んでも、この端末の値をそのまま残す。
+ */
+export const DEVICE_ONLY_META = ['hevyApiKey', 'hevyUserName', 'hevySyncedAt', 'hevyTemplates', 'hevyRecent'];
+
+/** 書き出す meta(この端末だけのものを除く) */
+export function exportableMeta(meta) {
+  return meta.filter((m) => !DEVICE_ONLY_META.includes(m.key));
+}
+
+/** 読み込む meta: ファイルの meta から端末だけのものを除き、この端末の値を足す */
+export function mergeDeviceMeta(incoming, current) {
+  return [...exportableMeta(incoming), ...current.filter((m) => DEVICE_ONLY_META.includes(m.key))];
+}
+
 /** 読み込み前の確認に出す名前(meta は出さない) */
 export const STORE_LABELS = {
   goals: '目標', milestones: 'マイルストーン', bands: '帯', speeds: '球速', bodies: '体組成',

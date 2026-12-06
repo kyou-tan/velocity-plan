@@ -1,10 +1,11 @@
-// 設定: 帯の値、バックアップの書き出し・読み込み(F10)
+// 設定: 帯の値、バックアップの書き出し・読み込み(F10)、Hevy との連携(#settings/hevy)
 import { getAll, getMeta, replaceStore } from '../db.js';
 import { h, field, helpHeading, numberInput, showErrors, toast, readForm } from '../ui.js';
 import { DEFAULT_BANDS } from '../logic/feasibility.js';
 import { validateBands } from '../logic/plan.js';
 import { countSummary } from '../logic/backupFormat.js';
 import { exportBackup, readBackupFile, restoreBackup } from '../backup.js';
+import * as hevy from './settingsHevy.js';
 
 const dateTime = (iso) => {
   if (!iso) return null;
@@ -14,14 +15,19 @@ const dateTime = (iso) => {
 };
 
 export async function render(root, ctx) {
-  const [bandsRaw, lastExportAt] = await Promise.all([getAll('bands'), getMeta('lastExportAt')]);
+  if (ctx.sub === 'hevy') {
+    await hevy.render(root, ctx);
+    return;
+  }
+  const [bandsRaw, lastExportAt, hevyKey] = await Promise.all([getAll('bands'), getMeta('lastExportAt'), getMeta('hevyApiKey')]);
   const byName = Object.fromEntries(bandsRaw.map((b) => [b.name, b]));
   const bands = DEFAULT_BANDS.map((b) => byName[b.name] ?? b);
   root.append(
     h('h1', {}, '設定'),
     backupCard(lastExportAt, ctx),
+    hevyCard(!!hevyKey),
     bandsCard(bands, ctx),
-    h('p', { class: 'muted small about' }, 'データはこの端末の中(ブラウザの保存領域)だけにあり、外には送りません。機種変更やアプリの削除に備えて、ときどき書き出してください。'),
+    h('p', { class: 'muted small about' }, 'データはこの端末の中(ブラウザの保存領域)だけにあり、外には送りません(Hevy と連携したときは、Hevy から記録を読むだけです)。機種変更やアプリの削除に備えて、ときどき書き出してください。'),
   );
 }
 
@@ -84,6 +90,13 @@ function backupCard(lastExportAt, ctx) {
       h('label', { class: 'btn', for: 'import-file' }, '読み込む'),
       fileInput),
   );
+}
+
+function hevyCard(connected) {
+  return h('section', { class: 'card' },
+    helpHeading('h2', 'Hevy と連携', 'Hevy(筋トレ記録アプリ)で記録した種目に、今日のメニューのチェックを自動でつけます。Hevy Pro の API キーが要ります。'),
+    h('p', {}, connected ? h('span', { class: 'pill ok' }, 'つながっています') : h('span', { class: 'muted' }, 'つないでいません')),
+    h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#settings/hevy' }, connected ? 'キーと種目の対応' : 'つなぐ')));
 }
 
 function bandsCard(bands, ctx) {

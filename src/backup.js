@@ -1,6 +1,8 @@
 // F10: バックアップの書き出しと読み込み(画面から呼ぶ)
-import { exportAll, replaceAll, setMeta } from './db.js';
-import { buildExport, exportFileName, parseImport } from './logic/backupFormat.js';
+import { exportAll, getAll, replaceAll, setMeta } from './db.js';
+import {
+  buildExport, exportFileName, parseImport, exportableMeta, mergeDeviceMeta,
+} from './logic/backupFormat.js';
 
 function isIOS() {
   const ua = navigator.userAgent;
@@ -34,7 +36,8 @@ async function saveFile(blob, name) {
 /** 全データを1つのJSONファイルに書き出す。書き出したら true */
 export async function exportBackup(now = new Date()) {
   const data = await exportAll();
-  const meta = data.meta.filter((m) => m.key !== 'lastExportAt');
+  // Hevy の API キーなど、この端末だけのものは書き出さない
+  const meta = exportableMeta(data.meta).filter((m) => m.key !== 'lastExportAt');
   meta.push({ key: 'lastExportAt', value: now.toISOString() });
   meta.sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : 0)); // 端末と同じ順(キー順)
   const json = JSON.stringify(buildExport({ ...data, meta }, now), null, 1);
@@ -48,7 +51,8 @@ export async function readBackupFile(file) {
   return parseImport(await file.text());
 }
 
-/** 検証済みのバックアップで全データを置き換える */
-export function restoreBackup(parsed) {
-  return replaceAll(parsed.data);
+/** 検証済みのバックアップで全データを置き換える(Hevy の API キーなど、この端末だけのものは残す) */
+export async function restoreBackup(parsed) {
+  const current = await getAll('meta');
+  return replaceAll({ ...parsed.data, meta: mergeDeviceMeta(parsed.data.meta ?? [], current) });
 }
