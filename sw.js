@@ -31,6 +31,7 @@ const ASSETS = [
   './src/logic/dates.js',
   './src/logic/feasibility.js',
   './src/logic/milestones.js',
+  './src/logic/nav.js',
   './src/logic/forecast.js',
   './src/logic/body.js',
   './src/logic/menu.js',

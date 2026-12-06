@@ -138,12 +138,12 @@ function offCard(s) {
   if (!s.phase) {
     return h('section', { class: 'card' }, h('p', { class: 'muted' }, s.upcomingPhase
       ? `「${s.upcomingPhase.name}」は ${shortDate(s.upcomingPhase.from, s.today)} から始まります。`
-      : '今日に当てはまる段階がありません。計画の画面で段階を確かめてください。'));
+      : '今日に当てはまる段階がありません。予定の「計画を直す」で段階を確かめてください。'));
   }
   if (s.phaseEmpty) {
     return h('section', { class: 'card' },
       h('p', { class: 'muted' }, 'この段階のメニューはまだ作っていません。'),
-      h('a', { class: 'btn', href: '#plan/menu' }, '計画でメニューを作る'));
+      h('a', { class: 'btn', href: '#plan/menu' }, 'メニューを作る'));
   }
   if (!s.nextDay) return h('section', { class: 'card' }, h('p', { class: 'muted' }, 'しっかり休みましょう。'));
   const when = s.nextDay.days === 1 ? `明日 ${shortDate(s.nextDay.date, s.today)}` : shortDate(s.nextDay.date, s.today);

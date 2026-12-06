@@ -1,10 +1,12 @@
-// グラフ(F8): 球速・体重と除脂肪体重・メディシンボールの推移
+// 成長: 球速・体重と除脂肪体重・メディシンボールの推移(F8)と、いちばん新しい診断(F9)
 import { exportAll, PITCHER_ID } from '../db.js';
 import { h } from '../ui.js';
 import { chart, legend } from '../chart.js';
 import { PERIODS, rangeFor, speedChart, bodyChart, medballChart } from '../logic/graph.js';
-import { shortDate } from '../logic/records.js';
+import { shortDate, sortRecent } from '../logic/records.js';
+import { PRIORITY_LABELS } from '../logic/plan.js';
 
+const PRIORITY_CLASS = { high: 'bad', mid: 'warn', low: 'ok' };
 const BAND_DASH = { cautious: '2 3', standard: '6 3', optimistic: '12 3 2 3' };
 // 色は系列ごとに固定(期間を変えても同じ系列は同じ色)
 const BODY_CLASS = { 'home-weight': 's1', 'home-lean': 's2', 'gym-weight': 's3', 'gym-lean': 's4' };
@@ -17,7 +19,7 @@ export async function render(root, ctx) {
   const milestones = [...all.milestones].sort((a, b) => (a.date < b.date ? -1 : 1));
 
   root.append(
-    h('h1', {}, 'グラフ'),
+    h('h1', {}, '成長'),
     h('nav', { class: 'subtabs', 'aria-label': '期間' },
       PERIODS.map(([id, label]) => h('a', { href: `#graph/${id}`, 'aria-current': id === period ? 'page' : null }, label))),
   );
@@ -30,11 +32,31 @@ export async function render(root, ctx) {
     speedCard(goal, all.bands, milestones, all.speeds, rangeFor(period, ctx.today, goal, dates(all.speeds)), ctx, period),
     bodyCard(all.bodies, milestones, rangeFor(period, ctx.today, goalFor('weightKg'), dates(all.bodies)), ctx),
     medballCard(all.medballs, milestones, rangeFor(period, ctx.today, goalFor('medballM'), dates(all.medballs)), ctx),
+    diagnosisCard(all.diagnoses, ctx),
   );
 }
 
+/** いちばん新しい診断と、診断の画面へのボタン */
+function diagnosisCard(diagnoses, ctx) {
+  const list = sortRecent(diagnoses);
+  const d = list[0];
+  const card = h('section', { class: 'card diag-card' }, h('h2', {}, '診断'));
+  if (!d) {
+    card.append(h('p', { class: 'muted' }, 'まだ診断の記録はありません。'));
+  } else {
+    card.append(
+      h('p', { class: 'muted small' }, shortDate(d.date, ctx.today), ' ',
+        h('span', { class: `pill small ${PRIORITY_CLASS[d.priority] ?? ''}` }, `優先 ${PRIORITY_LABELS[d.priority] ?? d.priority}`)),
+      h('p', {}, d.observation),
+      d.hypothesis ? h('p', { class: 'muted small' }, `仮説: ${d.hypothesis}`) : null,
+    );
+  }
+  card.append(h('a', { class: 'btn', href: '#plan/diagnoses' }, d ? `診断を記録・見る(${list.length}件)` : '診断を記録する'));
+  return card;
+}
+
 function tableView(caption, head, rows) {
-  if (!rows.length) return null;
+  if (!rows.length) return document.createDocumentFragment(); // 記録がなければ何も出さない(null だと文字で出てしまう)
   return h('details', { class: 'table-view' },
     h('summary', {}, '表で見る'),
     h('table', {},
