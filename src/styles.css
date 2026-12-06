@@ -40,6 +40,8 @@
 * { box-sizing: border-box; }
 
 html, body { margin: 0; background: var(--bg); color: var(--text); }
+/* PCで画面ごとにスクロールバーが出たり消えたりして、幅がずれないように */
+html { scrollbar-gutter: stable; }
 
 body {
   min-height: 100vh;
@@ -225,8 +227,9 @@ details.notice summary { min-height: 28px; cursor: pointer; font-weight: 600; }
 .seg { border: 0; padding: 0; margin: 10px 0 4px; min-width: 0; }
 .seg legend { font-weight: 600; font-size: 0.95rem; padding: 0; margin-bottom: 4px; }
 .seg-items { display: flex; gap: 6px; }
-.seg-item { flex: 1; margin: 0; font-weight: 400; }
-.seg-item input { position: absolute; opacity: 0; pointer-events: none; }
+.seg-item { flex: 1; margin: 0; font-weight: 400; position: relative; }
+/* 見えない選択ボタンは項目の中に重ねる(画面幅いっぱいになって横にはみ出さないように) */
+.seg-item input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; pointer-events: none; }
 .seg-item span {
   display: flex;
   align-items: center;
