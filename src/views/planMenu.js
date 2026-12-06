@@ -1,6 +1,6 @@
 // 計画 > 段階と週メニュー(F7)の編集
 import { getAll, put, putMany, remove } from '../db.js';
-import { h, field, numberInput, textInput, showErrors, toast, readForm } from '../ui.js';
+import { h, field, helpHeading, numberInput, textInput, showErrors, toast, readForm } from '../ui.js';
 import { phaseFor, WEEKDAY_LABELS, formatPrescription, hasWeight } from '../logic/menu.js';
 import { weekdayOf } from '../logic/dates.js';
 import { validatePhase, validateMenuItem, nextOrder, moveItem } from '../logic/plan.js';
@@ -54,13 +54,12 @@ function phaseCard(phase, ctx) {
 
 function phaseForm(phase, phases, ctx) {
   const form = h('form', { class: 'card form', novalidate: true, autocomplete: 'off' },
-    h('h2', {}, '段階を直す'),
+    helpHeading('h2', '段階を直す', '目標の重さは、段階の始まりの日から週を数えます。'),
     field({ label: '名前', key: 'name', input: textInput(phase.name) }),
     h('div', { class: 'grid2' },
       field({ label: '始まり', key: 'from', input: h('input', { type: 'date', value: phase.from }) }),
       field({ label: '終わり', key: 'to', input: h('input', { type: 'date', value: phase.to }) })),
     field({ label: 'ねらい', key: 'aim', input: h('textarea', { rows: 2 }, phase.aim ?? '') }),
-    h('p', { class: 'hint' }, '目標の重さは、段階の始まりの日から週を数えます。'),
     h('div', { class: 'actions' },
       h('button', { type: 'submit', class: 'btn primary' }, '保存する'),
       h('button', { type: 'button', class: 'btn', onclick: () => { editing = null; ctx.refresh(); } }, 'やめる')));

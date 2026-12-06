@@ -205,7 +205,6 @@ function buildList(kind, conf, records, ctx) {
   }
   const n = shownCount[kind];
   section.append(
-    h('p', { class: 'hint' }, 'タップすると直したり削除したりできます。'),
     h('ul', { class: 'list' }, records.slice(0, n).map((r) => h('li', {},
       h('button', {
         type: 'button',

@@ -1,6 +1,6 @@
 // 計画 > マイルストーン(F3)と、過ぎた区切りの比較(F9)
 import { getAll, put, replaceStore, PITCHER_ID } from '../db.js';
-import { h, field, numberInput, showErrors, toast, readForm } from '../ui.js';
+import { h, field, helpHeading, numberInput, showErrors, toast, readForm } from '../ui.js';
 import { generateMilestones } from '../logic/milestones.js';
 import { compareSpeed, compareWeight, compareMedball, STATUS_LABELS } from '../logic/compare.js';
 import { splitByDevice } from '../logic/body.js';
@@ -51,8 +51,7 @@ export async function render(root, ctx) {
   }));
 
   root.append(h('section', { class: 'card' },
-    h('h2', {}, 'マイルストーン'),
-    h('p', { class: 'hint' }, '月末ごとの中間目標です。タップすると日付と値を直せます(直したものには「手動」の印がつきます)。過ぎた区切りには、直前7日の記録で達成/遅れ/未計測を出します。'),
+    helpHeading('h2', 'マイルストーン', '月末ごとの中間目標です。タップすると日付と値を直せます(直したものには「手動」の印)。過ぎた区切りは、直前7日の記録で達成/遅れ/未計測を出します。'),
     milestones.length ? list : h('p', { class: 'muted' }, 'マイルストーンがありません。'),
     h('div', { class: 'actions' },
       h('button', {

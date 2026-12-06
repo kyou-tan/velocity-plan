@@ -72,7 +72,6 @@ function judgment(goal, bands, { onPick } = {}) {
         onPick && a.suggestions[k] !== goal.targetDate
           ? h('button', { type: 'button', class: 'btn small', onclick: () => onPick(a.suggestions[k]) }, 'この日にする')
           : null))),
-      h('p', { class: 'muted small' }, '採用するかはあなたが決めます。元の期限のままでも進められます。'),
     );
   }
   return box;

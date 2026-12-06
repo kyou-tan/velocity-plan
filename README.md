@@ -27,6 +27,7 @@
 
 - 下のタブは「今日・記録・予定・成長」の4つ。URL の `#home` などで切り替える(戻るボタンで前のタブに戻れる)
 - 設定は右上の歯車から。計画を直す画面(`#plan/…`)は予定のタブ、診断(`#plan/diagnoses`)は成長のタブを光らせる(`src/logic/nav.js`)
+- 画面の説明文はふだん隠し、見出しの横の「?」で開く(`help`・`helpHeading`、`src/ui.js`)。タップで開ける行は「›」、ねらいを開ける種目は「▾」で示す
 - `sw.js` が全ファイルを端末にしまう。ファイルを足したら `sw.js` の `ASSETS` にも足す(`test/sw.test.js` が漏れを見つける)
 - main にマージすると `.github/workflows/pages.yml` が GitHub Pages に公開し、`sw.js` の `__BUILD__` をコミット番号に置き換える。スマホには「新しい版があります」が出て、「更新する」で切り替わる
 - アイコンは `node tools/make-icons.mjs` で作り直せる

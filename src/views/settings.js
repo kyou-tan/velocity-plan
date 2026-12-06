@@ -1,6 +1,6 @@
 // 設定: 帯の値、バックアップの書き出し・読み込み(F10)
 import { getAll, getMeta, replaceStore } from '../db.js';
-import { h, field, numberInput, showErrors, toast, readForm } from '../ui.js';
+import { h, field, helpHeading, numberInput, showErrors, toast, readForm } from '../ui.js';
 import { DEFAULT_BANDS } from '../logic/feasibility.js';
 import { validateBands } from '../logic/plan.js';
 import { countSummary } from '../logic/backupFormat.js';
@@ -58,7 +58,7 @@ function backupCard(lastExportAt, ctx) {
   });
 
   return h('section', { class: 'card' },
-    h('h2', {}, 'バックアップ'),
+    helpHeading('h2', 'バックアップ', '書き出したファイルは「ファイル」アプリやクラウドに保存しておきましょう。読み込むと、今のデータは置き換わります(先に確認が出ます)。'),
     h('p', {}, '最後の書き出し: ', h('strong', {}, last ?? 'まだありません')),
     h('div', { class: 'actions' },
       h('button', {
@@ -83,14 +83,12 @@ function backupCard(lastExportAt, ctx) {
       }, '書き出す(JSONファイル)'),
       h('label', { class: 'btn', for: 'import-file' }, '読み込む'),
       fileInput),
-    h('p', { class: 'hint' }, '書き出したファイルは「ファイル」アプリやクラウドに保存しておきましょう。読み込むと、今のデータは置き換わります(読み込む前に確認が出ます)。'),
   );
 }
 
 function bandsCard(bands, ctx) {
   const form = h('form', { class: 'card form', novalidate: true, autocomplete: 'off' },
-    h('h2', {}, '帯(月あたりの伸び)'),
-    h('p', { class: 'hint' }, '「無理がないか」の判定と、グラフの3本の線に使います。'),
+    helpHeading('h2', '帯(月あたりの伸び)', '「無理がないか」の判定と、グラフの3本の線に使います。'),
     bands.map((b) => field({ label: b.label, key: b.name, unit: 'km/h/月', input: numberInput(String(b.kmhPerMonth)) })),
     h('div', { class: 'actions' },
       h('button', { type: 'submit', class: 'btn primary' }, '保存する'),

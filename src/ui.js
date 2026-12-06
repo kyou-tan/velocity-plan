@@ -101,6 +101,35 @@ export function subtabs(label, items, current) {
     items.map(([id, text, href]) => h('a', { href, 'aria-current': id === current ? 'page' : null }, text)));
 }
 
+let helpSeq = 0;
+
+/**
+ * 「?」ボタンと、押すと出る説明。[ボタン, 説明] を返す。
+ * 説明はふだん隠しておき、知りたいときだけ開く。
+ */
+export function help(text, about = '説明') {
+  const id = `help-${++helpSeq}`;
+  const body = h('p', { class: 'hint help-text', id, hidden: true }, text);
+  const btn = h('button', {
+    type: 'button',
+    class: 'help',
+    'aria-expanded': 'false',
+    'aria-controls': id,
+    'aria-label': `${about}の説明`,
+    onclick: () => {
+      body.hidden = !body.hidden;
+      btn.setAttribute('aria-expanded', String(!body.hidden));
+    },
+  }, h('span', { 'aria-hidden': 'true' }, '?'));
+  return [btn, body];
+}
+
+/** 見出しの横に「?」。押すと見出しの下に説明が出る */
+export function helpHeading(tag, title, text) {
+  const [btn, body] = help(text, title);
+  return [h('div', { class: `help-head ${tag}` }, h(tag, {}, title), btn), body];
+}
+
 let toastTimer = null;
 
 /** 画面下に短いお知らせを出す */
