@@ -580,3 +580,12 @@ label.btn { display: inline-flex; margin: 0; font-weight: 400; }
 .week-pattern dd { margin: 0; }
 .day-detail h2:first-child, .week-card h2:first-child, .day-detail > .help-head:first-child { margin-top: 0; }
 .day-detail { scroll-margin-top: 12px; }
+
+/* Hevy 連携 */
+.hevy-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: -4px 2px 12px; }
+.hevy-line .btn.small { min-height: var(--tap); }
+.picker { margin: 8px 0 4px; }
+.picker-label { margin: 4px 0 6px; color: var(--muted); }
+.pick-list { max-height: 320px; overflow-y: auto; }
+.row.pick { font-weight: 400; }
+.row.pick > span:first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }

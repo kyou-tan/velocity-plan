@@ -63,6 +63,12 @@ function dayCheck(date, items, itemIds, tooHeavy) {
   return { pitcherId: PITCHER_ID, date, done: itemIds.length > 0 && items.length === itemIds.length, tooHeavy, items };
 }
 
+/** 種目にチェックを足したあとのその日の記録(すでについているものはそのまま)。Hevy から読んだときに使う */
+export function addItems(existing, addIds, itemIds, date) {
+  const set = new Set([...checkedIds(existing, itemIds), ...addIds]);
+  return dayCheck(date, itemIds.filter((id) => set.has(id)), itemIds, !!existing?.tooHeavy);
+}
+
 /** 種目のチェックを切り替えたあとのその日の記録。全部ついたら「やった」。null なら記録を消す */
 export function toggleItem(existing, itemId, itemIds, date) {
   const set = new Set(checkedIds(existing, itemIds));

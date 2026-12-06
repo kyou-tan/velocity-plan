@@ -1,6 +1,7 @@
 // 今日: その日にやることのチェックリストと、次の目標
 import { exportAll, get, put, remove, PITCHER_ID } from '../db.js';
 import { h, help, toast } from '../ui.js';
+import { syncHevy } from '../hevy.js';
 import { homeSummary, toggleItem, toggleHeavy } from '../logic/home.js';
 import { shortDate } from '../logic/records.js';
 
@@ -9,6 +10,9 @@ const fmt1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
 const monthDay = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
 const opened = new Set(); // ねらいを開いている種目(チェックで描き直しても開いたまま)
 let saving = Promise.resolve(); // 続けてタップしても1つずつ保存する
+const AUTO_SYNC_MS = 60 * 1000; // 今日を開いたときに Hevy を読む間隔(描き直すたびには読まない)
+let lastAutoSync = 0;
+let hevyError = null; // 最後に読めなかった理由(つぎに読めたら消す)
 
 export async function render(root, ctx) {
   const all = await exportAll();
@@ -29,9 +33,48 @@ export async function render(root, ctx) {
   root.append(...[
     header(s),
     s.menu.length ? todoCard(s, ctx) : offCard(s),
+    meta.hevyApiKey ? hevyLine(meta.hevySyncedAt, ctx) : null,
     goalCard(s),
     s.backupReminder ? backupNotice(meta.lastExportAt) : null,
   ].filter(Boolean));
+
+  if (meta.hevyApiKey && Date.now() - lastAutoSync > AUTO_SYNC_MS) {
+    lastAutoSync = Date.now();
+    readHevy(ctx, false);
+  }
+}
+
+/** Hevy から読む。新しくチェックをつけたら描き直す。manual なら結果を必ず知らせる */
+async function readHevy(ctx, manual) {
+  try {
+    const r = await syncHevy({ today: ctx.today });
+    hevyError = null;
+    if (r?.message) toast(r.message, 4000);
+    else if (manual) toast('Hevy から読みました(新しくつけるチェックはありません)');
+  } catch (e) {
+    hevyError = e.message;
+    if (manual) toast(e.message, 5000);
+  }
+  if (location.hash === '' || location.hash.startsWith('#home')) await ctx.refresh();
+}
+
+const clock = (iso) => new Date(iso).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+
+function hevyLine(syncedAt, ctx) {
+  const text = hevyError ? `Hevy: ${hevyError}`
+    : syncedAt ? `Hevy: ${new Date(syncedAt).toDateString() === new Date().toDateString() ? '' : `${new Date(syncedAt).toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric' })} `}${clock(syncedAt)} に読みました`
+      : 'Hevy: まだ読んでいません';
+  return h('div', { class: 'hevy-line' },
+    h('span', { class: hevyError ? 'error small' : 'muted small' }, text),
+    h('button', {
+      type: 'button',
+      class: 'btn small',
+      onclick: (e) => {
+        e.currentTarget.disabled = true;
+        lastAutoSync = Date.now();
+        readHevy(ctx, true);
+      },
+    }, '今すぐ読む'));
 }
 
 function header(s) {
