@@ -2,7 +2,8 @@
 import { ensureSeeded } from './db.js';
 import { buildSeed } from './seed.js';
 import { localDateStr } from './logic/dates.js';
-import { h } from './ui.js';
+import { h, toast } from './ui.js';
+import { syncFormDiagnoses } from './formAnalyzer.js';
 import { activeTab } from './logic/nav.js';
 import * as home from './views/home.js';
 import * as record from './views/record.js';
@@ -34,6 +35,18 @@ function gear(current) {
   return a;
 }
 
+/** 診断を出す画面の前に、フォーム解析の結果を診断に入れる。読めなくても画面は出す */
+async function syncForm(today) {
+  try {
+    const r = await Promise.race([syncFormDiagnoses(today), new Promise((res) => { setTimeout(res, 2000); })]);
+    if (r?.added) toast('フォーム解析の結果を診断に入れました');
+    return r;
+  } catch (e) {
+    console.warn('フォーム解析の結果を診断に入れられませんでした', e);
+    return null;
+  }
+}
+
 /** 今のタブを描き直す */
 export async function show() {
   const { tab, sub } = currentRoute();
@@ -47,7 +60,9 @@ export async function show() {
   box.append(gear(tab === 'settings'));
   try {
     await ready;
-    await VIEWS[tab].render(box, { today: localDateStr(new Date()), sub, refresh: show });
+    const today = localDateStr(new Date());
+    if (lit === 'graph') await syncForm(today);
+    await VIEWS[tab].render(box, { today, sub, refresh: show });
   } catch (e) {
     console.error(e);
     box.replaceChildren(
@@ -66,6 +81,14 @@ window.addEventListener('hashchange', () => {
   window.scrollTo(0, 0);
 });
 show();
+
+// 「成長」を開いたままフォーム解析から戻ってきたとき(入力欄のある診断の画面は、書きかけを消さないよう描き直さない)
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || currentRoute().tab !== 'graph') return;
+  await ready;
+  const r = await syncForm(localDateStr(new Date()));
+  if ((r?.added || r?.updated) && currentRoute().tab === 'graph') show();
+});
 
 // --- オフライン用 Service Worker と更新のお知らせ ---
 if ('serviceWorker' in navigator) {

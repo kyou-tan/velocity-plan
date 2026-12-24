@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { speedCandidates, formDays, formChart, diagnosisText, bigDifferences, signed, KNEE_EXTENSION as EXT } from '../src/logic/formAnalyzer.js';
+import { speedCandidates, formDays, formChart, diagnosisText, bigDifferences, planFormDiagnoses, signed, KNEE_EXTENSION as EXT } from '../src/logic/formAnalyzer.js';
 import { toDay } from '../src/logic/dates.js';
 
 const today = '2026-12-24';
@@ -146,4 +146,35 @@ test('お手本の目安があれば、診断の文にお手本の値と差が�
     '・踏み出し幅(体幹の長さとの比): 2.2 ± 2.0倍 / お手本 2.4倍',
   ].join('\n'));
   assert.match(diagnosisText(dayOf({ [EXT]: 1 }), t), /\)\nお手本との差が大きい項目: なし\n・/);
+});
+
+const formDay = (date, mean, files = ['v.mp4']) => ({ date, files, features: { [EXT]: { mean, sd: 2, n: 5 } } });
+const plan = (days, diagnoses = [], done = undefined) => planFormDiagnoses({ days, target: null, diagnoses, done });
+
+test('自動の診断: まだの日だけを作る。手で入れてあった日は作らない', () => {
+  const days = [formDay('2026-12-12', 1), formDay('2026-12-19', 2)];
+  const r = plan(days, [{ id: 7, date: '2026-12-20', observation: '左足で止まれていない\nフォーム解析 12/12(5球の平均 ± ばらつき)\n・…' }]);
+  assert.deepEqual(r.create.map((c) => [c.date, c.text, c.video]), [['2026-12-19', diagnosisText(days[1]), 'v.mp4']]);
+  assert.deepEqual(r.done, { '2026-12-12': { id: null } });
+  assert.deepEqual(plan([days[0]], [], r.done).create, []); // 手で入れたものを消しても作らない
+  // 1年前の同じ月日の診断とは取り違えない
+  assert.equal(plan([formDay('2027-12-12', 1)], [{ id: 7, date: '2026-12-20', observation: 'フォーム解析 12/12(5球' }]).create.length, 1);
+});
+
+test('自動の診断: 解析が増えたら文と動画だけ直し、同じなら何もしない', () => {
+  const [a, b] = [formDay('2026-12-19', 2), formDay('2026-12-19', 3, ['v.mp4', 'w.mp4'])];
+  const done = { '2026-12-19': { id: 4, text: diagnosisText(a), video: 'v.mp4' } };
+  const d = { id: 4, date: '2026-12-19', observation: diagnosisText(a), hypothesis: '自分で書いた仮説', priority: 'high', videoNote: 'v.mp4' };
+  assert.deepEqual(plan([a], [d], done), { create: [], update: [], done });
+  const r = plan([b], [d], done);
+  assert.deepEqual(r.update, [{ ...d, observation: diagnosisText(b), videoNote: 'v.mp4、w.mp4' }]);
+  assert.deepEqual(plan([b], r.update, r.done), { create: [], update: [], done: r.done });
+});
+
+test('自動の診断: 書き直した文は変えない。削除したものは作り直さない', () => {
+  const [a, b] = [formDay('2026-12-19', 2), formDay('2026-12-19', 3)];
+  const done = { '2026-12-19': { id: 4, text: diagnosisText(a), video: 'v.mp4' } };
+  const edited = { id: 4, date: '2026-12-19', observation: `${diagnosisText(a)}\n自分のメモ`, videoNote: 'v.mp4' };
+  assert.deepEqual(plan([b], [edited], done), { create: [], update: [], done });
+  assert.deepEqual(plan([b], [], done), { create: [], update: [], done });
 });
