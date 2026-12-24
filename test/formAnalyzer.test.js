@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { speedCandidates, formDays, formChart, diagnosisText, bigDifferences, planFormDiagnoses, signed, KNEE_EXTENSION as EXT } from '../src/logic/formAnalyzer.js';
+import { planFormSpeeds, formDays, formChart, diagnosisText, bigDifferences, planFormDiagnoses, signed, KNEE_EXTENSION as EXT } from '../src/logic/formAnalyzer.js';
 import { toDay } from '../src/logic/dates.js';
 
 const today = '2026-12-24';
@@ -8,52 +8,67 @@ const today = '2026-12-24';
 const at = (y, m, d, hh = 12) => new Date(y, m - 1, d, hh).toISOString();
 const a = (recordedAt, speedKmh, extra = {}) => ({ motion: 'pitching', createdAt: at(2026, 12, 23), recordedAt, speedKmh, ...extra });
 
-test('球速を入れた投球だけを、新しい順に出す', () => {
+const speedPlan = (o) => planFormSpeeds({ speeds: [], today, ...o });
+const added = (o) => speedPlan(o).create;
+
+test('球速を入れた投球だけを、古い順に入れる', () => {
   const analyses = [
     a(at(2026, 12, 12), 112.5),
     a(at(2026, 12, 19), 113.4),
     a(at(2026, 12, 20), null),
     a(at(2026, 12, 20), 95, { motion: 'batting' }),
   ];
-  assert.deepEqual(speedCandidates({ analyses, today }), [
-    { date: '2026-12-19', kmh: 113.4 },
+  assert.deepEqual(added({ analyses }), [
     { date: '2026-12-12', kmh: 112.5 },
+    { date: '2026-12-19', kmh: 113.4 },
   ]);
 });
 
 test('同じ日に何本もあれば、その日の最高だけ', () => {
   const analyses = [a(at(2026, 12, 19, 9), 111), a(at(2026, 12, 19, 10), 114), a(at(2026, 12, 19, 11), 112)];
-  assert.deepEqual(speedCandidates({ analyses, today }), [{ date: '2026-12-19', kmh: 114 }]);
+  assert.deepEqual(added({ analyses }), [{ date: '2026-12-19', kmh: 114 }]);
 });
 
 test('日付は端末のローカル時刻で決める(朝早くても前の日にならない)', () => {
-  assert.equal(speedCandidates({ analyses: [a(at(2026, 12, 19, 0), 113)], today })[0].date, '2026-12-19');
-  assert.equal(speedCandidates({ analyses: [a(at(2026, 12, 19, 23), 113)], today })[0].date, '2026-12-19');
+  assert.equal(added({ analyses: [a(at(2026, 12, 19, 0), 113)] })[0].date, '2026-12-19');
+  assert.equal(added({ analyses: [a(at(2026, 12, 19, 23), 113)] })[0].date, '2026-12-19');
 });
 
-test('その日に同じか速い記録があれば出さない。遅い記録だけなら出す', () => {
+test('その日に同じか速い記録があれば入れない。遅い記録だけなら入れる', () => {
   const analyses = [a(at(2026, 12, 19), 113)];
-  const one = (kmh, date = '2026-12-19') => speedCandidates({ analyses, speeds: [{ date, kmh }], today }).length;
+  const one = (kmh, date = '2026-12-19') => added({ analyses, speeds: [{ date, kmh }] }).length;
   assert.equal(one(113), 0);
   assert.equal(one(114), 0);
   assert.equal(one(112), 1);
   assert.equal(one(114, '2026-12-18'), 1);
 });
 
-test('取り込んだ・取り込まないと決めたものは出さない。あとから速い球速が入れば、また出す', () => {
+test('前の版で取り込んだ・取り込まないと決めたものは入れない。あとから速い球速が入れば入れる', () => {
   const handled = { '2026-12-19': 113 };
-  assert.deepEqual(speedCandidates({ analyses: [a(at(2026, 12, 19), 113)], handled, today }), []);
-  assert.deepEqual(speedCandidates({ analyses: [a(at(2026, 12, 19), 115)], handled, today }), [{ date: '2026-12-19', kmh: 115 }]);
+  assert.deepEqual(added({ analyses: [a(at(2026, 12, 19), 113)], handled }), []);
+  assert.deepEqual(added({ analyses: [a(at(2026, 12, 19), 115)], handled }), [{ date: '2026-12-19', kmh: 115 }]);
 });
 
 test('撮影日時がなければ作成日時、motion がなければ投球とみなす', () => {
-  assert.deepEqual(speedCandidates({ analyses: [a(null, 112, { motion: undefined })], today }), [{ date: '2026-12-23', kmh: 112 }]);
+  assert.deepEqual(added({ analyses: [a(null, 112, { motion: undefined })] }), [{ date: '2026-12-23', kmh: 112 }]);
 });
 
-test('今日より後の日付・範囲の外の球速・壊れた日時は出さない', () => {
+test('今日より後の日付・範囲の外の球速・壊れた日時は入れない', () => {
   const analyses = [a(at(2026, 12, 25), 113), a(at(2026, 12, 19), 1130), a('不明', 113), null];
-  assert.deepEqual(speedCandidates({ analyses, today }), []);
-  assert.deepEqual(speedCandidates({ analyses: undefined, today }), []);
+  assert.deepEqual(added({ analyses }), []);
+  assert.deepEqual(added({ analyses: undefined }), []);
+});
+
+test('自動で入れた球速: 解析の球速が変わったら直す。ユーザーが直したもの・削除したものには何もしない', () => {
+  const analyses = [a(at(2026, 12, 19), 115)];
+  const done = { '2026-12-19': { id: 3, kmh: 113 } };
+  const s = { id: 3, date: '2026-12-18', kmh: 113, isOfficial: true, note: 'メモ' }; // 日付は直してある
+  assert.deepEqual(speedPlan({ analyses, speeds: [s], done }), { create: [], update: [{ date: '2026-12-19', record: { ...s, kmh: 115 } }] });
+  const none = { create: [], update: [] };
+  assert.deepEqual(speedPlan({ analyses, speeds: [{ ...s, kmh: 112 }], done }), none);
+  assert.deepEqual(speedPlan({ analyses, speeds: [], done }), none);
+  assert.deepEqual(speedPlan({ analyses, speeds: [{ ...s, kmh: 115 }], done: { '2026-12-19': { id: 3, kmh: 115 } } }), none);
+  assert.deepEqual(speedPlan({ analyses: [], speeds: [s], done }), none); // 解析を消しても記録は残す
 });
 
 const stat = (values) => {

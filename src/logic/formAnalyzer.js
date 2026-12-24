@@ -1,5 +1,5 @@
 // フォーム解析アプリ(baseball-form-analyzer)との連携の計算(読み込みはしない):
-// 解析に入れた球速を記録の候補にする・解析の要約を日ごとにまとめて、推移と診断に使う
+// 解析に入れた球速を記録に入れる計画を作る・解析の要約を日ごとにまとめて、推移と診断に使う
 import { localDateStr, toDay } from './dates.js';
 import { validateSpeed } from './records.js';
 
@@ -12,22 +12,33 @@ function shotDate(a) {
 }
 
 /**
- * まだ記録していない、フォーム解析の球速(1日に1つ・その日の最高・新しい順)。
+ * フォーム解析の球速を記録に入れる計画(1日に1つ・その日の最高)。
  * analyses: フォーム解析の見出し(motion・recordedAt・createdAt・speedKmh)
- * handled: { 日付: km/h } 取り込んだか「取り込まない」を選んだもの。同じか遅い球速は、もう出さない
+ * handled: { 日付: km/h } 前の版で「記録に入れる」「取り込まない」を押したもの。同じか遅い球速は入れない
+ * done: { 日付: { id, kmh } } 自動で入れたもの
+ * 返り値: { create: [{ date, kmh }], update: [{ date(解析の日), record }] }(古い順)
+ * - その日に同じか速い記録があれば作らない
+ * - 解析の球速が変わったら直す(日付や本番計測は変えない)。ユーザーが直した球速は変えない。削除したものは作り直さない
  */
-export function speedCandidates({ analyses, speeds = [], handled = {}, today }) {
+export function planFormSpeeds({ analyses, speeds, handled = {}, done = {}, today }) {
   const best = new Map();
   for (const a of analyses ?? []) {
     if (!isPitching(a) || a?.speedKmh == null) continue;
     const { record } = validateSpeed({ date: shotDate(a), kmh: a.speedKmh }, today);
     if (record && record.kmh > (best.get(record.date) ?? 0)) best.set(record.date, record.kmh);
   }
-  for (const s of speeds) if (s.kmh >= best.get(s.date)) best.delete(s.date);
-  return [...best]
-    .filter(([date, kmh]) => !(handled[date] >= kmh))
-    .map(([date, kmh]) => ({ date, kmh }))
-    .sort((a, b) => (a.date < b.date ? 1 : -1));
+  const create = [];
+  const update = [];
+  for (const [date, kmh] of [...best].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    const old = done[date];
+    if (old) {
+      const s = speeds.find((x) => x.id === old.id);
+      if (s && s.kmh === old.kmh && kmh !== old.kmh) update.push({ date, record: { ...s, kmh } });
+    } else if (!(handled[date] >= kmh) && !speeds.some((s) => s.date === date && s.kmh >= kmh)) {
+      create.push({ date, kmh });
+    }
+  }
+  return { create, update };
 }
 
 /** 推移を見る指標: 着地からリリースまでに、前足の膝が何度伸びたか(マイナスは曲がった) */

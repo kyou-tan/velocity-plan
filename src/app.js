@@ -3,7 +3,7 @@ import { ensureSeeded } from './db.js';
 import { buildSeed } from './seed.js';
 import { localDateStr } from './logic/dates.js';
 import { h, toast } from './ui.js';
-import { syncFormDiagnoses } from './formAnalyzer.js';
+import { syncAnalyzer } from './formAnalyzer.js';
 import { activeTab } from './logic/nav.js';
 import * as home from './views/home.js';
 import * as record from './views/record.js';
@@ -27,6 +27,7 @@ function currentRoute() {
 }
 
 let renderToken = 0;
+let synced = false;
 
 /** 右上の歯車(設定へ) */
 function gear(current) {
@@ -35,14 +36,14 @@ function gear(current) {
   return a;
 }
 
-/** 診断を出す画面の前に、フォーム解析の結果を診断に入れる。読めなくても画面は出す */
+/** フォーム解析の球速と結果を入れる。読めなくても画面は出す */
 async function syncForm(today) {
   try {
-    const r = await Promise.race([syncFormDiagnoses(today), new Promise((res) => { setTimeout(res, 2000); })]);
-    if (r?.added) toast('フォーム解析の結果を診断に入れました');
+    const r = await Promise.race([syncAnalyzer(today), new Promise((res) => { setTimeout(res, 2000); })]);
+    if (r?.message) toast(r.message, 4000);
     return r;
   } catch (e) {
-    console.warn('フォーム解析の結果を診断に入れられませんでした', e);
+    console.warn('フォーム解析の結果を入れられませんでした', e);
     return null;
   }
 }
@@ -61,7 +62,9 @@ export async function show() {
   try {
     await ready;
     const today = localDateStr(new Date());
-    if (lit === 'graph') await syncForm(today);
+    // 起動したときと、記録・診断を出す画面の前(チェックを押すたびには読まない)
+    if (!synced || tab === 'record' || lit === 'graph') await syncForm(today);
+    synced = true;
     await VIEWS[tab].render(box, { today, sub, refresh: show });
   } catch (e) {
     console.error(e);
@@ -82,12 +85,12 @@ window.addEventListener('hashchange', () => {
 });
 show();
 
-// 「成長」を開いたままフォーム解析から戻ってきたとき(入力欄のある診断の画面は、書きかけを消さないよう描き直さない)
+// フォーム解析から戻ってきたとき。入力欄のある画面は、書きかけを消さないよう描き直さない(次に開いたときに出る)
 document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState !== 'visible' || currentRoute().tab !== 'graph') return;
+  if (document.visibilityState !== 'visible') return;
   await ready;
   const r = await syncForm(localDateStr(new Date()));
-  if ((r?.added || r?.updated) && currentRoute().tab === 'graph') show();
+  if (r?.changed && ['home', 'graph'].includes(currentRoute().tab)) show();
 });
 
 // --- オフライン用 Service Worker と更新のお知らせ ---
