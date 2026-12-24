@@ -3,6 +3,8 @@ import { getAll, put, remove } from '../db.js';
 import { h, field, textInput, segmented, showErrors, toast, readForm } from '../ui.js';
 import { validateDiagnosis, PRIORITY_LABELS } from '../logic/plan.js';
 import { shortDate, sortRecent } from '../logic/records.js';
+import { readAnalyses } from '../formAnalyzer.js';
+import { formDays, diagnosisText } from '../logic/formAnalyzer.js';
 
 const PRIORITY_CLASS = { high: 'bad', mid: 'warn', low: 'ok' };
 
@@ -33,10 +35,33 @@ export async function render(root, ctx) {
   root.append(section);
 }
 
+/** フォーム解析のいちばん新しい日の数値を「観察したこと」に入れるボタン。使っていなければ何も出さない */
+function analyzerSlot(ctx) {
+  const slot = h('div');
+  readAnalyses().then((analyses) => {
+    const day = formDays(analyses, ctx.today).at(-1);
+    const text = diagnosisText(day);
+    if (!text) return;
+    slot.append(h('button', {
+      type: 'button',
+      class: 'btn analyzer-fill',
+      onclick: () => {
+        const { observation, videoNote } = slot.closest('form').elements;
+        if (!observation.value.includes(text)) observation.value = [observation.value.trim(), text].filter(Boolean).join('\n');
+        observation.rows = Math.max(observation.rows, observation.value.split('\n').length + 1);
+        if (!videoNote.value.trim()) videoNote.value = day.files.join('、');
+        toast('「観察したこと」に入れました');
+      },
+    }, `フォーム解析の数値を入れる(${shortDate(day.date, ctx.today)})`));
+  }).catch((e) => console.warn('フォーム解析の結果を読めませんでした', e));
+  return slot;
+}
+
 function diagnosisForm(d, ctx) {
   const form = h('form', { class: 'card form', novalidate: true, autocomplete: 'off' },
     h('h2', {}, d ? `${shortDate(d.date, ctx.today)} の診断を直す` : '診断を記録する'),
     field({ label: '日付', key: 'date', input: h('input', { type: 'date', value: d?.date ?? ctx.today, max: ctx.today }) }),
+    analyzerSlot(ctx),
     field({ label: '観察したこと', key: 'observation', input: h('textarea', { rows: 3, placeholder: '例: 踏み出した足が着地のあと開いている' }, d?.observation ?? '') }),
     field({ label: '仮説(なぜそうなるか)', key: 'hypothesis', input: h('textarea', { rows: 3, placeholder: '例: 左のお尻で受け止められていない' }, d?.hypothesis ?? '') }),
     segmented('priority', Object.entries(PRIORITY_LABELS), d?.priority ?? 'mid', '優先順位'),

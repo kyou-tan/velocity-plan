@@ -1,6 +1,15 @@
-// フォーム解析アプリ(baseball-form-analyzer)との連携の計算(読み込みはしない): 解析に入れた球速を、記録の候補にする
-import { localDateStr } from './dates.js';
+// フォーム解析アプリ(baseball-form-analyzer)との連携の計算(読み込みはしない):
+// 解析に入れた球速を記録の候補にする・解析の要約を日ごとにまとめて、推移と診断に使う
+import { localDateStr, toDay } from './dates.js';
 import { validateSpeed } from './records.js';
+
+const isPitching = (a) => (a?.motion ?? 'pitching') === 'pitching'; // motion がない古い解析は投球
+
+/** 撮った日(端末のローカル時刻)。分からなければ null */
+function shotDate(a) {
+  const shot = new Date(a.recordedAt ?? a.createdAt);
+  return Number.isNaN(shot.getTime()) ? null : localDateStr(shot);
+}
 
 /**
  * まだ記録していない、フォーム解析の球速(1日に1つ・その日の最高・新しい順)。
@@ -10,10 +19,8 @@ import { validateSpeed } from './records.js';
 export function speedCandidates({ analyses, speeds = [], handled = {}, today }) {
   const best = new Map();
   for (const a of analyses ?? []) {
-    if ((a?.motion ?? 'pitching') !== 'pitching' || a?.speedKmh == null) continue; // motion がない古い解析は投球
-    const shot = new Date(a.recordedAt ?? a.createdAt);
-    if (Number.isNaN(shot.getTime())) continue;
-    const { record } = validateSpeed({ date: localDateStr(shot), kmh: a.speedKmh }, today);
+    if (!isPitching(a) || a?.speedKmh == null) continue;
+    const { record } = validateSpeed({ date: shotDate(a), kmh: a.speedKmh }, today);
     if (record && record.kmh > (best.get(record.date) ?? 0)) best.set(record.date, record.kmh);
   }
   for (const s of speeds) if (s.kmh >= best.get(s.date)) best.delete(s.date);
@@ -21,4 +28,70 @@ export function speedCandidates({ analyses, speeds = [], handled = {}, today }) 
     .filter(([date, kmh]) => !(handled[date] >= kmh))
     .map(([date, kmh]) => ({ date, kmh }))
     .sort((a, b) => (a.date < b.date ? 1 : -1));
+}
+
+/** 推移を見る指標: 着地からリリースまでに、前足の膝が何度伸びたか(マイナスは曲がった) */
+export const KNEE_EXTENSION = 'front_knee_extension';
+
+/** 2組の平均・ばらつき(不偏の標準偏差)・数を、全部の球をまとめて計算したのと同じ値に合わせる */
+function pool(a, b) {
+  const n = a.n + b.n;
+  const mean = (a.mean * a.n + b.mean * b.n) / n;
+  const ss = (x) => (x.sd ?? 0) ** 2 * (x.n - 1) + x.n * (x.mean - mean) ** 2;
+  return { mean, sd: Math.sqrt((ss(a) + ss(b)) / (n - 1)), n };
+}
+
+/** 投球の解析の要約を日ごとにまとめる(古い順)。[{ date, features: { 指標: { mean, sd, n } }, files }] */
+export function formDays(analyses, today) {
+  const days = new Map();
+  for (const a of analyses ?? []) {
+    if (!isPitching(a) || !a?.summary?.features) continue;
+    const date = shotDate(a);
+    if (!date || date > today) continue;
+    const valid = Object.entries(a.summary.features).filter(([, v]) => Number.isFinite(v?.mean) && v.n > 0);
+    if (!valid.length) continue;
+    const day = days.get(date) ?? { date, features: {}, files: [] };
+    for (const [id, v] of valid) day.features[id] = day.features[id] ? pool(day.features[id], v) : { mean: v.mean, sd: v.sd ?? null, n: v.n };
+    if (a.videoFileName) day.files.push(a.videoFileName);
+    days.set(date, day);
+  }
+  return [...days.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+
+/** 1つの指標の推移。lo・hi は平均 ± ばらつき(1球だけの日は null) */
+export function formChart(days, id, range) {
+  return days.filter((d) => d.features[id]).map((d) => {
+    const { mean, sd, n } = d.features[id];
+    return { x: toDay(d.date), y: mean, date: d.date, sd, n, lo: sd == null ? null : mean - sd, hi: sd == null ? null : mean + sd };
+  }).filter((p) => p.x >= range.from && p.x <= range.to);
+}
+
+const fixed = (v, digits) => (Math.round(Math.abs(v) * 10 ** digits) / 10 ** digits).toFixed(digits);
+
+/** 符号つきの数字(+3.2 / −4.4 / 0.0) */
+export function signed(v, digits = 1) {
+  const t = fixed(v, digits);
+  return Number(t) === 0 ? t : `${v < 0 ? '−' : '+'}${t}`;
+}
+
+const plain = (v, digits) => signed(v, digits).replace('+', '');
+
+const DIAGNOSIS_ITEMS = [
+  { id: KNEE_EXTENSION, label: '前足の膝の伸び(着地→リリース)', digits: 1, unit: '°', format: signed },
+  { id: 'front_knee_angle@foot_plant', label: '前足の膝の角度(着地)', digits: 0, unit: '°', format: plain },
+  { id: 'front_knee_angle@ball_release', label: '前足の膝の角度(リリース)', digits: 0, unit: '°', format: plain },
+  { id: 'trunk_tilt@ball_release', label: '体の前傾(リリース)', digits: 1, unit: '°', format: plain },
+  { id: 'stride_length@foot_plant', label: '踏み出し幅', digits: 1, unit: '(体幹の長さの何倍か)', format: plain },
+];
+
+/** 診断の「観察したこと」に入れる文。その日の数値がなければ null */
+export function diagnosisText(day) {
+  const items = DIAGNOSIS_ITEMS.filter((i) => day?.features[i.id]);
+  if (!items.length) return null;
+  const n = Math.max(...items.map((i) => day.features[i.id].n));
+  const [, m, d] = day.date.split('-').map(Number);
+  return [`フォーム解析 ${m}/${d}(${n === 1 ? '1球' : `${n}球の平均 ± ばらつき`})`, ...items.map((i) => {
+    const { mean, sd } = day.features[i.id];
+    return `・${i.label}: ${i.format(mean, i.digits)}${sd == null ? '' : ` ± ${fixed(sd, i.digits)}`}${i.unit}`;
+  })].join('\n');
 }
