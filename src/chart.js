@@ -33,6 +33,7 @@ const fmtNum = (v, digits = 1) => (Math.round(v * 10 ** digits) / 10 ** digits).
  * layers: 描く順に
  *   { kind: 'line', points, cls, dash, label, hover: (p) => 文言 }
  *   { kind: 'dots', points, cls, faint, hover }
+ *   { kind: 'bars', points, cls }  縦の幅(points の lo〜hi。どちらかが null なら描かない)
  *   { kind: 'diamonds', points, cls, hover }
  *   { kind: 'hline', y, cls, label, fit }  fit:false なら縦軸の範囲を広げない(範囲内のときだけ描く)
  */
@@ -45,6 +46,7 @@ export function chart({ range, layers, ariaLabel }) {
   const ys = [];
   for (const L of layers) {
     if (L.kind === 'hline') { if (L.fit !== false) ys.push(L.y); }
+    else if (L.kind === 'bars') { for (const p of L.points) if (p.lo != null && p.hi != null) ys.push(p.lo, p.hi); }
     else for (const p of L.points) if (p.y != null) ys.push(p.y);
   }
   let lo = Math.min(...ys);
@@ -102,6 +104,12 @@ export function chart({ range, layers, ariaLabel }) {
         body.append(s('circle', { cx: sx(p.x), cy: sy(p.y), r: L.faint ? 2.5 : 4, class: `dot ${L.cls ?? ''}${L.faint ? ' faint' : ''}` }));
         if (L.hover) addHover(p, L.hover(p));
       }
+    } else if (L.kind === 'bars') {
+      for (const p of L.points) {
+        if (p.lo == null || p.hi == null) continue;
+        const x = sx(p.x);
+        body.append(s('path', { d: `M${x - 4},${sy(p.hi)}H${x + 4}M${x},${sy(p.hi)}V${sy(p.lo)}M${x - 4},${sy(p.lo)}H${x + 4}`, class: `bar ${L.cls ?? ''}` }));
+      }
     } else if (L.kind === 'diamonds') {
       for (const p of L.points) {
         const x = sx(p.x), y = sy(p.y), r = 5;
@@ -155,7 +163,7 @@ export function chart({ range, layers, ariaLabel }) {
   return wrap;
 }
 
-/** グラフの下の凡例。items: [{ cls, label, shape: 'dot'|'line'|'dash'|'diamond'|'band' }] */
+/** グラフの下の凡例。items: [{ cls, label, shape: 'dot'|'line'|'dash'|'diamond'|'bar'|'band' }] */
 export function legend(items) {
   const ul = document.createElement('ul');
   ul.className = 'legend';
@@ -163,6 +171,7 @@ export function legend(items) {
     const li = document.createElement('li');
     const sw = s('svg', { width: 22, height: 12, 'aria-hidden': 'true' });
     if (it.shape === 'dot') sw.append(s('circle', { cx: 11, cy: 6, r: 4, class: `dot ${it.cls ?? ''}` }));
+    else if (it.shape === 'bar') sw.append(s('path', { d: 'M7,1H15M11,1V11M7,11H15', class: `bar ${it.cls ?? ''}` }));
     else if (it.shape === 'diamond') sw.append(s('path', { d: 'M11,1L16,6L11,11L6,6Z', class: `diamond ${it.cls ?? ''}` }));
     else sw.append(s('line', { x1: 1, x2: 21, y1: 6, y2: 6, class: `line ${it.cls ?? ''}`, 'stroke-dasharray': it.dash }));
     li.append(sw, document.createTextNode(it.label));

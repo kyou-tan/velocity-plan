@@ -519,7 +519,7 @@ button.row::after { content: "›"; position: absolute; right: 12px; top: 50%; t
 .weights { border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px 10px; margin: 10px 0 0; }
 .weights legend { font-size: 0.85rem; color: var(--muted); padding: 0 4px; }
 .diag-row { flex-direction: row; }
-.diag-text { flex-basis: 100%; font-weight: 400 !important; }
+.diag-text { flex-basis: 100%; font-weight: 400 !important; white-space: pre-line; }
 .subtabs a { flex: 1 1 auto; white-space: nowrap; padding: 0 8px; }
 .facts { grid-template-columns: 7.5em 1fr; }
 
@@ -596,3 +596,9 @@ label.btn { display: inline-flex; margin: 0; font-weight: 400; }
 .analyzer-card .actions { margin-top: 8px; }
 .analyzer-card > .help-head:first-child { margin-top: 0; }
 .diag-card .actions .btn { flex: 1 1 auto; white-space: nowrap; } /* 入りきらなければ、ボタンごと次の行へ */
+
+/* フォームの推移と、診断への取り込み */
+.bar { fill: none; stroke-width: 1.5; opacity: 0.6; }
+.bar.s1 { stroke: var(--series-1); }
+.analyzer-fill { width: 100%; margin-top: 12px; }
+.diag-card > p { white-space: pre-line; }

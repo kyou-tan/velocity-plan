@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { speedCandidates } from '../src/logic/formAnalyzer.js';
+import { speedCandidates, formDays, formChart, diagnosisText, signed, KNEE_EXTENSION as EXT } from '../src/logic/formAnalyzer.js';
+import { toDay } from '../src/logic/dates.js';
 
 const today = '2026-12-24';
 // 端末のローカル時刻で作る(どのタイムゾーンでも同じ結果になる)
@@ -53,4 +54,66 @@ test('今日より後の日付・範囲の外の球速・壊れた日時は出�
   const analyses = [a(at(2026, 12, 25), 113), a(at(2026, 12, 19), 1130), a('不明', 113), null];
   assert.deepEqual(speedCandidates({ analyses, today }), []);
   assert.deepEqual(speedCandidates({ analyses: undefined, today }), []);
+});
+
+const stat = (values) => {
+  const n = values.length;
+  const mean = values.reduce((s, v) => s + v, 0) / n;
+  return { mean, sd: n > 1 ? Math.sqrt(values.reduce((s, v) => s + (v - mean) ** 2, 0) / (n - 1)) : null, n };
+};
+const sum = (recordedAt, features, extra = {}) => a(recordedAt, null, { videoFileName: 'v.mp4', summary: { version: 1, reps: 1, features }, ...extra });
+const near = (x, y) => assert.ok(Math.abs(x - y) < 1e-9, `${x} ≠ ${y}`);
+
+test('同じ日の解析は、全部の球をまとめて計算したのと同じ平均・ばらつきになる', () => {
+  const [p, q, r] = [[-10, 4, 7], [20], [1, 2]];
+  const days = formDays([p, q, r].map((v, i) => sum(at(2026, 12, 19, 9 + i), { [EXT]: stat(v) })), today);
+  assert.equal(days.length, 1);
+  const want = stat([...p, ...q, ...r]);
+  near(days[0].features[EXT].mean, want.mean);
+  near(days[0].features[EXT].sd, want.sd);
+  assert.equal(days[0].features[EXT].n, 6);
+  assert.equal(days[0].files.length, 3);
+});
+
+test('日ごとに古い順。要約がない・打撃・今日より後・壊れた値は入れない', () => {
+  const days = formDays([
+    sum(at(2026, 12, 19), { [EXT]: stat([5, 6]) }),
+    sum(at(2026, 12, 12), { [EXT]: stat([1]) }),
+    a(at(2026, 12, 18), 113),
+    sum(at(2026, 12, 17), { [EXT]: stat([9]) }, { motion: 'batting' }),
+    sum(at(2026, 12, 25), { [EXT]: stat([9]) }),
+    sum(at(2026, 12, 16), { [EXT]: { mean: NaN, sd: null, n: 0 } }),
+    null,
+  ], today);
+  assert.deepEqual(days.map((d) => d.date), ['2026-12-12', '2026-12-19']);
+  assert.deepEqual(formDays(undefined, today), []);
+});
+
+test('推移の点: ばらつきの幅は平均 ± 標準偏差、1球だけなら幅なし、期間の外は出さない', () => {
+  const days = formDays([sum(at(2026, 12, 1), { [EXT]: stat([3]) }), sum(at(2026, 12, 12), { [EXT]: stat([1]) }), sum(at(2026, 12, 19), { [EXT]: { mean: -4, sd: 20, n: 5 } })], today);
+  const pts = formChart(days, EXT, { from: toDay('2026-12-10'), to: toDay(today) });
+  assert.deepEqual(pts.map((p) => [p.date, p.lo, p.y, p.hi]), [['2026-12-12', null, 1, null], ['2026-12-19', -24, -4, 16]]);
+  assert.deepEqual(formChart(days, 'ない指標', { from: 0, to: 99999 }), []);
+});
+
+test('符号つきの数字', () => {
+  assert.deepEqual([3.24, -4.449, -0.04, 0].map((v) => signed(v)), ['+3.2', '−4.4', '0.0', '0.0']);
+});
+
+test('診断に入れる文', () => {
+  const [day] = formDays([sum(at(2026, 12, 19), {
+    [EXT]: { mean: -4.449, sd: 20.837, n: 5 },
+    'front_knee_angle@foot_plant': { mean: 148.1, sd: 2.4, n: 5 },
+    'trunk_tilt@ball_release': { mean: 13.49, sd: 2.18, n: 4 },
+    'pelvis_rotation@foot_plant': { mean: 20, sd: 1, n: 5 },
+  })], today);
+  assert.equal(diagnosisText(day), [
+    'フォーム解析 12/19(5球の平均 ± ばらつき)',
+    '・前足の膝の伸び(着地→リリース): −4.4 ± 20.8°',
+    '・前足の膝の角度(着地): 148 ± 2°',
+    '・体の前傾(リリース): 13.5 ± 2.2°',
+  ].join('\n'));
+  assert.equal(diagnosisText(undefined), null);
+  const [one] = formDays([sum(at(2026, 12, 19), { [EXT]: stat([6]) })], today);
+  assert.match(diagnosisText(one), /12\/19\(1球\)\n.*: \+6\.0°$/);
 });
