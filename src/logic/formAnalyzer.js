@@ -80,18 +80,42 @@ const DIAGNOSIS_ITEMS = [
   { id: KNEE_EXTENSION, label: '前足の膝の伸び(着地→リリース)', digits: 1, unit: '°', format: signed },
   { id: 'front_knee_angle@foot_plant', label: '前足の膝の角度(着地)', digits: 0, unit: '°', format: plain },
   { id: 'front_knee_angle@ball_release', label: '前足の膝の角度(リリース)', digits: 0, unit: '°', format: plain },
+  { id: 'trunk_tilt@foot_plant', label: '体の前傾(着地)', digits: 1, unit: '°', format: plain },
   { id: 'trunk_tilt@ball_release', label: '体の前傾(リリース)', digits: 1, unit: '°', format: plain },
-  { id: 'stride_length@foot_plant', label: '踏み出し幅', digits: 1, unit: '(体幹の長さの何倍か)', format: plain },
+  { id: 'stride_length@foot_plant', label: '踏み出し幅(体幹の長さとの比)', digits: 1, unit: '倍', format: plain },
 ];
 
-/** 診断の「観察したこと」に入れる文。その日の数値がなければ null */
-export function diagnosisText(day) {
+/**
+ * お手本との差が大きい項目(大事な順)。[{ id, label, higher }] higher: お手本より大きい
+ * 決まりはフォーム解析の比較画面と同じ: 球速と関係のある指標のうち、差がお手本の幅を超えるものを |r| × |差 ÷ 幅| の順に
+ */
+export function bigDifferences(day, target) {
+  if (!target) return [];
+  return Object.entries(target.features)
+    .filter(([id, f]) => day?.features[id] && f.r != null && f.sd > 0)
+    .map(([id, f]) => ({ id, label: DIAGNOSIS_ITEMS.find((i) => i.id === id)?.label ?? f.label, z: (day.features[id].mean - f.mean) / f.sd, r: f.r }))
+    .filter((x) => Math.abs(x.z) > target.noDiffZ)
+    .sort((a, b) => Math.abs(b.r * b.z) - Math.abs(a.r * a.z))
+    .slice(0, target.topN)
+    .map(({ id, label, z }) => ({ id, label, higher: z > 0 }));
+}
+
+/** 診断の「観察したこと」に入れる文。その日の数値がなければ null。お手本の目安(target)があれば、差も書く */
+export function diagnosisText(day, target = null) {
   const items = DIAGNOSIS_ITEMS.filter((i) => day?.features[i.id]);
   if (!items.length) return null;
   const n = Math.max(...items.map((i) => day.features[i.id].n));
   const [, m, d] = day.date.split('-').map(Number);
-  return [`フォーム解析 ${m}/${d}(${n === 1 ? '1球' : `${n}球の平均 ± ばらつき`})`, ...items.map((i) => {
+  const lines = [`フォーム解析 ${m}/${d}(${n === 1 ? '1球' : `${n}球の平均 ± ばらつき`})`];
+  if (target) { // 大事なことを先に
+    const big = bigDifferences(day, target);
+    lines.push(big.length ? 'お手本との差が大きい項目:' : 'お手本との差が大きい項目: なし',
+      ...big.map((b, i) => `${i + 1}. ${b.label}がお手本より${b.higher ? '大きい' : '小さい'}`));
+  }
+  lines.push(...items.map((i) => {
     const { mean, sd } = day.features[i.id];
-    return `・${i.label}: ${i.format(mean, i.digits)}${sd == null ? '' : ` ± ${fixed(sd, i.digits)}`}${i.unit}`;
-  })].join('\n');
+    const ref = target?.features?.[i.id];
+    return `・${i.label}: ${i.format(mean, i.digits)}${sd == null ? '' : ` ± ${fixed(sd, i.digits)}`}${i.unit}${ref ? ` / お手本 ${i.format(ref.mean, i.digits)}${i.unit}` : ''}`;
+  }));
+  return lines.join('\n');
 }

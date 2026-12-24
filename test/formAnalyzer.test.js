@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { speedCandidates, formDays, formChart, diagnosisText, signed, KNEE_EXTENSION as EXT } from '../src/logic/formAnalyzer.js';
+import { speedCandidates, formDays, formChart, diagnosisText, bigDifferences, signed, KNEE_EXTENSION as EXT } from '../src/logic/formAnalyzer.js';
 import { toDay } from '../src/logic/dates.js';
 
 const today = '2026-12-24';
@@ -116,4 +116,34 @@ test('診断に入れる文', () => {
   assert.equal(diagnosisText(undefined), null);
   const [one] = formDays([sum(at(2026, 12, 19), { [EXT]: stat([6]) })], today);
   assert.match(diagnosisText(one), /12\/19\(1球\)\n.*: \+6\.0°$/);
+});
+
+const ref = (mean, sd, r, label = '') => ({ label, unit: '度', mean, sd, r });
+const target = (features) => ({ version: 1, players: 5, noDiffZ: 1, topN: 3, features });
+const dayOf = (means) => ({ date: '2026-12-19', files: [], features: Object.fromEntries(Object.entries(means).map(([id, mean]) => [id, { mean, sd: 2, n: 5 }])) });
+
+test('お手本との差が大きい項目: |r| × |差 ÷ 幅| の順に、差なし・球速と関係の弱い指標を除いて3つまで', () => {
+  const day = dayOf({ a: 10, b: 10, c: 10, d: 10, e: 10, f: 10 });
+  const t = target({
+    a: ref(15, 5, 0.9, 'ちょうど幅'), b: ref(0, 5, 0.2, 'b'), c: ref(30, 5, 0.25, 'c'), d: ref(100, 5, null, '関係が弱い'),
+    e: ref(-5, 5, -0.3, 'e'), f: ref(4, 5, 0.2, 'f'), x: ref(0, 1, 0.9, '測れていない'),
+  });
+  assert.deepEqual(bigDifferences(day, t), [
+    { id: 'c', label: 'c', higher: false }, { id: 'e', label: 'e', higher: true }, { id: 'b', label: 'b', higher: true },
+  ]);
+  assert.deepEqual(bigDifferences(day, null), []);
+});
+
+test('お手本の目安があれば、診断の文にお手本の値と差が大きい項目が入る', () => {
+  const day = dayOf({ [EXT]: -4.449, 'trunk_tilt@ball_release': 13.49, 'stride_length@foot_plant': 2.18 });
+  const t = target({ [EXT]: ref(1.2, 16.6, 0.28), 'trunk_tilt@ball_release': ref(34.2, 7, 0.26), 'stride_length@foot_plant': ref(2.4, 0.2, null) });
+  assert.equal(diagnosisText(day, t), [
+    'フォーム解析 12/19(5球の平均 ± ばらつき)',
+    'お手本との差が大きい項目:',
+    '1. 体の前傾(リリース)がお手本より小さい',
+    '・前足の膝の伸び(着地→リリース): −4.4 ± 2.0° / お手本 +1.2°',
+    '・体の前傾(リリース): 13.5 ± 2.0° / お手本 34.2°',
+    '・踏み出し幅(体幹の長さとの比): 2.2 ± 2.0倍 / お手本 2.4倍',
+  ].join('\n'));
+  assert.match(diagnosisText(dayOf({ [EXT]: 1 }), t), /\)\nお手本との差が大きい項目: なし\n・/);
 });
