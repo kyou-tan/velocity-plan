@@ -3,7 +3,7 @@ import { getAll, put, remove } from '../db.js';
 import { h, field, textInput, segmented, showErrors, toast, readForm } from '../ui.js';
 import { validateDiagnosis, PRIORITY_LABELS } from '../logic/plan.js';
 import { shortDate, sortRecent } from '../logic/records.js';
-import { readAnalyses } from '../formAnalyzer.js';
+import { readAnalyses, readTarget } from '../formAnalyzer.js';
 import { formDays, diagnosisText } from '../logic/formAnalyzer.js';
 
 const PRIORITY_CLASS = { high: 'bad', mid: 'warn', low: 'ok' };
@@ -35,12 +35,12 @@ export async function render(root, ctx) {
   root.append(section);
 }
 
-/** フォーム解析のいちばん新しい日の数値を「観察したこと」に入れるボタン。使っていなければ何も出さない */
+/** フォーム解析のいちばん新しい日の数値と、お手本との差を「観察したこと」に入れるボタン。使っていなければ何も出さない */
 function analyzerSlot(ctx) {
   const slot = h('div');
-  readAnalyses().then((analyses) => {
+  Promise.all([readAnalyses(), readTarget()]).then(([analyses, target]) => {
     const day = formDays(analyses, ctx.today).at(-1);
-    const text = diagnosisText(day);
+    const text = diagnosisText(day, target);
     if (!text) return;
     slot.append(h('button', {
       type: 'button',
@@ -52,7 +52,8 @@ function analyzerSlot(ctx) {
         if (!videoNote.value.trim()) videoNote.value = day.files.join('、');
         toast('「観察したこと」に入れました');
       },
-    }, `フォーム解析の数値を入れる(${shortDate(day.date, ctx.today)})`));
+    }, `フォーム解析の${target ? '結果' : '数値'}を入れる(${shortDate(day.date, ctx.today)})`));
+    if (target) slot.append(h('p', { class: 'hint' }, `お手本は体格の近い選手${target.players}人の平均(OpenBiomechanics Project)。測り方が違うので、差は目安です。`));
   }).catch((e) => console.warn('フォーム解析の結果を読めませんでした', e));
   return slot;
 }
