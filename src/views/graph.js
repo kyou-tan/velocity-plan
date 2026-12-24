@@ -5,6 +5,7 @@ import { chart, legend } from '../chart.js';
 import { PERIODS, rangeFor, speedChart, bodyChart, medballChart } from '../logic/graph.js';
 import { shortDate, sortRecent } from '../logic/records.js';
 import { PRIORITY_LABELS } from '../logic/plan.js';
+import { ANALYZER_URL } from '../formAnalyzer.js';
 
 const PRIORITY_CLASS = { high: 'bad', mid: 'warn', low: 'ok' };
 const BAND_DASH = { cautious: '2 3', standard: '6 3', optimistic: '12 3 2 3' };
@@ -51,7 +52,9 @@ function diagnosisCard(diagnoses, ctx) {
       d.hypothesis ? h('p', { class: 'muted small' }, `仮説: ${d.hypothesis}`) : null,
     );
   }
-  card.append(h('a', { class: 'btn', href: '#plan/diagnoses' }, d ? `診断を記録・見る(${list.length}件)` : '診断を記録する'));
+  card.append(h('div', { class: 'actions' },
+    h('a', { class: 'btn', href: '#plan/diagnoses' }, d ? `診断を記録・見る(${list.length}件)` : '診断を記録する'),
+    h('a', { class: 'btn', href: ANALYZER_URL, target: '_blank', rel: 'noopener' }, 'フォーム解析を開く')));
   return card;
 }
 

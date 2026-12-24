@@ -1,11 +1,13 @@
 // 記録: 球速(F4)・体組成(F5)・メディシンボール投げ(F6)の入力・修正・削除
-import { getAll, put, remove } from '../db.js';
-import { h, field, numberInput, segmented, showErrors, toast, readForm } from '../ui.js';
+import { getAll, getMeta, put, remove, setMeta } from '../db.js';
+import { h, field, helpHeading, numberInput, segmented, showErrors, toast, readForm } from '../ui.js';
 import {
   validateSpeed, validateBody, validateMedball, sortRecent, shortDate, numberText,
   DEVICE_LABELS, METHOD_LABELS, DEFAULT_BALL_KG,
 } from '../logic/records.js';
 import { leanMass } from '../logic/body.js';
+import { readAnalyses } from '../formAnalyzer.js';
+import { speedCandidates } from '../logic/formAnalyzer.js';
 
 const PAGE = 10;
 
@@ -77,9 +79,41 @@ export async function render(root, ctx) {
       Object.entries(KINDS).map(([k, c]) => h('a', {
         href: `#record/${k}`, 'aria-current': k === kind ? 'page' : null,
       }, c.label))),
+    ...(kind === 'speed' && !current ? [analyzerSlot(records, ctx)] : []),
     buildForm(kind, conf, current, records, ctx),
     buildList(kind, conf, records, ctx),
   );
+}
+
+/** フォーム解析アプリに入れた球速の取り込み。読めなくても記録の画面は出すので、あとから中身を入れる */
+function analyzerSlot(speeds, ctx) {
+  const slot = h('div');
+  Promise.all([readAnalyses(), getMeta('formSpeedHandled')]).then(([analyses, handled = {}]) => {
+    const list = speedCandidates({ analyses, speeds, handled, today: ctx.today });
+    if (list.length) slot.append(analyzerCard(list, ctx));
+  }).catch((e) => console.warn('フォーム解析の球速を読めませんでした', e));
+  return slot;
+}
+
+function analyzerCard(list, ctx) {
+  const settle = async (e, c, add) => {
+    for (const b of e.currentTarget.closest('section').querySelectorAll('.actions button')) b.disabled = true; // 二度押しで2件入らないように
+    try {
+      if (add) await put('speeds', { date: c.date, kmh: c.kmh, isOfficial: false });
+      await setMeta('formSpeedHandled', { ...((await getMeta('formSpeedHandled')) ?? {}), [c.date]: c.kmh });
+      toast(add ? '記録に入れました' : 'この球速は取り込みません');
+    } catch (err) {
+      toast(`保存できませんでした: ${err.message}`, 5000);
+    }
+    await ctx.refresh();
+  };
+  return h('section', { class: 'card analyzer-card' },
+    helpHeading('h2', 'フォーム解析の球速', 'フォーム解析アプリに入れた球速のうち、まだ記録していないものです(1日に1つ、その日の最高)。日付は動画の撮影日です。違っていたら、取り込んだあとに下の「最近の記録」から直せます。'),
+    h('ul', { class: 'list' }, list.map((c) => h('li', {},
+      h('p', { class: 'analyzer-speed' }, shortDate(c.date, ctx.today), h('strong', {}, `${fmt1(c.kmh)} km/h`)),
+      h('div', { class: 'actions' },
+        h('button', { type: 'button', class: 'btn', onclick: (e) => settle(e, c, true) }, '記録に入れる'),
+        h('button', { type: 'button', class: 'btn', onclick: (e) => settle(e, c, false) }, '取り込まない'))))));
 }
 
 function buildForm(kind, conf, current, records, ctx) {
