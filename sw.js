@@ -30,6 +30,7 @@ const ASSETS = [
   './src/views/settings.js',
   './src/views/settingsHevy.js',
   './src/hevy.js',
+  './src/formAnalyzer.js',
   './src/logic/dates.js',
   './src/logic/feasibility.js',
   './src/logic/milestones.js',
@@ -46,6 +47,7 @@ const ASSETS = [
   './src/logic/graph.js',
   './src/logic/plan.js',
   './src/logic/hevy.js',
+  './src/logic/formAnalyzer.js',
   './src/chart.js',
 ];
 
