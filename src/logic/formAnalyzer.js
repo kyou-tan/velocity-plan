@@ -100,13 +100,18 @@ export function bigDifferences(day, target) {
     .map(({ id, label, z }) => ({ id, label, higher: z > 0 }));
 }
 
+/** 診断の文の1行目の始まり。すでに入れてあるかを見分けるのにも使う */
+function heading(date) {
+  const [, m, d] = date.split('-').map(Number);
+  return `フォーム解析 ${m}/${d}(`;
+}
+
 /** 診断の「観察したこと」に入れる文。その日の数値がなければ null。お手本の目安(target)があれば、差も書く */
 export function diagnosisText(day, target = null) {
   const items = DIAGNOSIS_ITEMS.filter((i) => day?.features[i.id]);
   if (!items.length) return null;
   const n = Math.max(...items.map((i) => day.features[i.id].n));
-  const [, m, d] = day.date.split('-').map(Number);
-  const lines = [`フォーム解析 ${m}/${d}(${n === 1 ? '1球' : `${n}球の平均 ± ばらつき`})`];
+  const lines = [`${heading(day.date)}${n === 1 ? '1球' : `${n}球の平均 ± ばらつき`})`];
   if (target) { // 大事なことを先に
     const big = bigDifferences(day, target);
     lines.push(big.length ? 'お手本との差が大きい項目:' : 'お手本との差が大きい項目: なし',
@@ -118,4 +123,42 @@ export function diagnosisText(day, target = null) {
     return `・${i.label}: ${i.format(mean, i.digits)}${sd == null ? '' : ` ± ${fixed(sd, i.digits)}`}${i.unit}${ref ? ` / お手本 ${i.format(ref.mean, i.digits)}${i.unit}` : ''}`;
   }));
   return lines.join('\n');
+}
+
+/**
+ * 解析した日の結果を診断に入れる計画。
+ * done: { 日付: { id, text, video } } 前に入れたもの(id が null なら、手で入れてあったので入れていない)
+ * 返り値: { create: [{ date, text, video }], update: [診断], done }
+ * - まだの日は新しく作る。その日の結果がすでに手で入れてあれば作らない
+ * - 解析が増えて文が変わったら直す。ユーザーが書き直した文は変えない。削除したものは作り直さない
+ */
+export function planFormDiagnoses({ days, target, diagnoses, done = {} }) {
+  const create = [];
+  const update = [];
+  const next = { ...done };
+  for (const day of days) {
+    const text = diagnosisText(day, target);
+    if (!text) continue;
+    const video = day.files.join('、');
+    const old = done[day.date];
+    if (!old) {
+      const byHand = diagnoses.some((d) => d.date >= day.date && d.observation?.includes(heading(day.date)));
+      if (byHand) next[day.date] = { id: null };
+      else create.push({ date: day.date, text, video });
+      continue;
+    }
+    const d = old.id == null ? null : diagnoses.find((x) => x.id === old.id);
+    if (!d) continue;
+    const fixed = { ...d };
+    if (d.observation === old.text) fixed.observation = text;
+    if ((d.videoNote ?? '') === old.video) fixed.videoNote = video || undefined;
+    if (fixed.observation === d.observation && (fixed.videoNote ?? '') === (d.videoNote ?? '')) continue;
+    update.push(fixed);
+    next[day.date] = {
+      id: d.id,
+      text: d.observation === old.text ? text : old.text,
+      video: (d.videoNote ?? '') === old.video ? video : old.video,
+    };
+  }
+  return { create, update, done: next };
 }

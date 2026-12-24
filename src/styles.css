@@ -600,5 +600,4 @@ label.btn { display: inline-flex; margin: 0; font-weight: 400; }
 /* フォームの推移と、診断への取り込み */
 .bar { fill: none; stroke-width: 1.5; opacity: 0.6; }
 .bar.s1 { stroke: var(--series-1); }
-.analyzer-fill { width: 100%; margin-top: 12px; }
 .diag-card > p { white-space: pre-line; }
